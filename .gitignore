@@ -1,3 +1,6 @@
 .build/
 dist/
 .DS_Store
+windows/**/bin/
+windows/**/obj/
+__pycache__/

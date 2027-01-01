@@ -15,7 +15,7 @@ import Testing
             #!/bin/sh
             cd '\(dir)'
             case "$1 $2" in
-              "-a disablesleep") echo "$3" >> told; echo "$3" > now ;;
+              "-a disablesleep") date +%s > when; echo "$3" > now; echo "$3" >> told ;;
               "-g batt") cat batt ;;
               "-g ") echo " SleepDisabled		$(cat now)" ;;
             esac
@@ -51,10 +51,11 @@ import Testing
         #expect(await s.settles(["1", "0"]))
     }
     @Test func stopsWhenTheTimeIsUp() async throws {
-        let s = try Stand(); try s.start("\(Int(Date().timeIntervalSince1970) + 4) 20\n")
-        try await Task.sleep(for: .milliseconds(300))
-        #expect(s.told == ["1"])
-        #expect(await s.settles(["1", "0"]))
+        let end = Int(Date().timeIntervalSince1970) + 4, s = try Stand(); try s.start("\(end) 20\n")
+        #expect(await s.settles(["1", "0"], within: 20))
+        // Not before the time, however slow this machine is
+        let off = Int(try String(contentsOfFile: s.dir + "/when", encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
+        #expect(off >= end)
     }
     @Test func stopsOnALowBatteryButNotOnThePlug() async throws {
         let low = "Now drawing from 'Battery Power'\n -InternalBattery-0 (id=1)\t18%; discharging; 1:02 remaining"

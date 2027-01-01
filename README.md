@@ -1,47 +1,101 @@
-<h1 align="center">MacCrew</h1>
+<h1 align="center">MacCrew · WinCrew</h1>
 
 <p align="center">
-  <b>You do the work. The crew keeps your Mac ready.</b><br>
-  One small app that frees up the disk, shows what drains the battery, keeps the Mac running<br>
-  with the lid closed, and switches your own little programs on and off.
+  <b>You do the work. The crew keeps your computer ready.</b><br>
+  One small app that frees up the disk, shows what drains the battery, keeps the computer running<br>
+  with the lid closed, and switches little programs on and off. <b>MacCrew</b> for the Mac, <b>WinCrew</b> for Windows.
 </p>
+
+<p align="center">
+  <a href="https://github.com/hello-mansoo/maccrew/releases/latest/download/MacCrew.dmg"><b>⬇ Download for Mac</b></a> &nbsp;·&nbsp;
+  <a href="https://github.com/hello-mansoo/maccrew/releases/latest/download/WinCrew.exe"><b>⬇ Download for Windows</b></a> &nbsp;·&nbsp;
+  <a href="docs/INSTALL_KO.md">한국어 설치 안내</a>
+</p>
+
+## Install
+
+### Mac
+
+macOS 15 or newer, Apple silicon or Intel.
+
+<img src="docs/images/install-mac.svg" alt="1 Drag MacCrew into Applications. 2 Open it and press Done. 3 In System Settings, Privacy & Security, press Open Anyway once. 4 The alpaca is in the menu bar." width="100%">
+
+1. **[Download MacCrew.dmg](https://github.com/hello-mansoo/maccrew/releases/latest/download/MacCrew.dmg)**, open it, and drag the alpaca onto the **Applications** folder.
+2. Open **MacCrew** in Applications. The first time, macOS says *“MacCrew” Not Opened*. Press **Done** (not *Move to Trash*).
+3. Open **System Settings › Privacy & Security**, scroll down to *Security*, press **Open Anyway** and enter the password of your Mac. The button stays there for about an hour after step 2.
+4. The alpaca now sits in the menu bar at the top right. macOS does not ask again until you download a newer version.
+
+<details><summary>Rather one line in Terminal, without the question of step 2?</summary>
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/hello-mansoo/maccrew/main/scripts/get.sh | sh
+```
+
+[What it does](scripts/get.sh): downloads the same file, puts MacCrew into Applications and opens it. The same line updates it later.
+</details>
+
+### Windows
+
+Windows 10 (version 1903 or newer) or Windows 11. No administrator, nothing else to install.
+
+<img src="docs/images/install-windows.svg" alt="1 Open WinCrew.exe. 2 Press More info, then Run anyway. 3 Press Install. 4 The alpaca is in the taskbar, perhaps behind the small arrow." width="100%">
+
+1. **[Download WinCrew.exe](https://github.com/hello-mansoo/maccrew/releases/latest/download/WinCrew.exe)** and open it. If the browser hesitates, choose **Keep**.
+2. The first time, Windows says *Windows protected your PC*. Press **More info**, then **Run anyway**.
+3. Press **Install**.
+4. The alpaca now sits beside the clock. Windows hides new icons behind the **^**: drag it out, or turn it on in *Settings › Personalization › Taskbar › Other system tray icons*.
+
+### Why do both ask once?
+
+Because nobody has paid Apple or Microsoft to vouch for this app. It says nothing about what is in it: the [code is here](.), and the Windows file is built and tried by GitHub, not on somebody's own PC. If *Smart App Control* is on in Windows 11, it blocks every app like this one and offers no way around it; WinCrew cannot run there.
+
+### Later
+
+| To | Mac | Windows |
+|---|---|---|
+| Update | Download again and drag it over the old one; steps 2 and 3 once more. The line for Terminal needs neither | Download again, open it, press **Replace** |
+| Open at login | **Settings and check › Open at login** | Ticked when you install; the same switch in **Settings and check** |
+| See large files everywhere | **System Settings › Privacy & Security › Full Disk Access** → turn on **MacCrew** ([what it may do with it](docs/PERMISSIONS.md)) | Nothing to do |
+| Remove | Turn off *Open at login* and *Stay awake*, quit it (right click on the icon), then move it from Applications to the Trash | **Settings › Apps › WinCrew › Uninstall** |
+
+Programs you turned off stay off after you remove it. Turn them on first if you want them back.
+
+---
 
 <p align="center">
   <img src="docs/images/maccrew.gif" alt="MacCrew in use: choosing caches to delete, finding what drains the battery, turning bank security programs off, keeping the Mac awake" width="760">
 </p>
 
-<p align="center"><sub>Every name and number in these pictures is made up. They are taken from the real screens with <code>MacCrew --demo</code> data.</sub></p>
+<p align="center"><sub>Every name and number in these pictures is made up. They are taken from the real screens with <code>--demo</code> data.</sub></p>
 
 <p align="center">
-  <a href="#install-it-from-zero">Install</a> ·
   <a href="#what-it-does">What it does</a> ·
-  <a href="#how-a-mac-app-is-put-together">How a Mac app works</a> ·
+  <a href="#it-should-not-drain-the-battery-either">What it costs</a> ·
   <a href="docs/PERMISSIONS.md">Permissions and safety</a> ·
   <a href="docs/ADD_A_TOOL.md">Add your own tool</a> ·
+  <a href="#build-it-yourself-from-zero">Build it yourself</a> ·
   <a href="docs/MACOS_27.md">macOS 27</a>
 </p>
-
----
 
 ## What it does
 
 | | |
 |---|---|
-| **Clean up** | Lists what takes the space. Caches and leftovers that are made again come first, largest at the top. What MacCrew knows for certain is ticked; the rest is for you to decide. Open a row to see which projects or folders it means, and untick the ones to keep. Large files and folders of your own are a separate list and only ever go to the Trash. |
-| **Battery** | Ranks programs by what they use now and by their daily average. Korean bank security programs, which start by themselves and never stop, can be turned off for good, or on for one hour when a bank asks for them. |
-| **Stay awake** | Keeps the Mac running with the lid closed, until a time or a battery level you choose. Keeps the screen on, like Caffeine. |
-| **Programs** | Menu bar apps, login jobs and your own scripts, each with a switch. Works even when an icon has vanished from the menu bar. |
+| **Clean up** | Lists what takes the space. Caches and leftovers that are made again come first, largest at the top. What the app knows for certain is ticked; the rest is for you to decide. Open a row to see which projects or folders it means, and untick the ones to keep. Large files and folders of your own are a separate list and only ever go to the Trash or the Recycle Bin. |
+| **Battery** | Ranks programs by what they use now and by their daily average. Programs that start by themselves and never stop can be turned off for good, or on for one hour when you need them. On the Mac these are the Korean bank security programs; on Windows any program or service that is not part of Windows or your antivirus. |
+| **Stay awake** | Keeps the computer running with the lid closed, until a time or a battery level you choose. Keeps the screen on, like Caffeine. While one of them is on, a small blue mark beside the alpaca says so. |
+| **Programs** | Apps that open at login, scheduled jobs and your own scripts, each with a switch. Works even when an icon has vanished from the menu bar or the taskbar. |
 
-It lives in the menu bar. Opening the app shows the same things in a window, so nothing is lost when the icon is hidden. Korean and English, light and dark.
+It lives in the menu bar, or beside the clock on Windows. Opening the app shows the same things in a window, so nothing is lost when the icon is hidden. Korean and English, light and dark.
 
 <p align="center">
-  <img src="docs/images/clean-up.png" alt="The clean up page" width="49%">
-  <img src="docs/images/battery.png" alt="The battery page" width="49%">
+  <img src="docs/images/clean-up.png" alt="The clean up page on the Mac" width="49%">
+  <img src="docs/images/windows-battery.png" alt="The battery page on Windows" width="49%">
 </p>
 
-## Install it, from zero
+## Build it yourself, from zero
 
-You do not need to know Swift, and you need no Apple developer account and no Xcode. About ten minutes, most of it waiting for a download.
+Only if you want to change something, or would rather run what you compiled yourself. You do not need to know Swift, and you need no Apple developer account and no Xcode. An app you build on your own Mac opens without any question.
 
 **You need** a Mac with macOS 15 or newer and about 3 GB of free space for Apple's tools.
 
@@ -87,27 +141,13 @@ The first time takes a minute or two. The script
 
 You now see an alpaca in the menu bar at the top right, and the window.
 
-### 5. Give it the one permission it uses
+To update it: `cd ~/maccrew && git pull && ./scripts/build.sh --install`. The permission stays, because the signature stays the same. To remove it, also delete `~/Library/Application Support/MacCrew` and `~/maccrew`.
 
-MacCrew finds caches without any permission. To see large files on the Desktop, in Downloads and in the Trash too:
+### For Windows
 
-**System Settings › Privacy & Security › Full Disk Access** → turn on **MacCrew**. If it is not in the list, press **+** and choose `Applications/MacCrew.app` in your home folder. macOS then offers to reopen MacCrew.
+On a Windows PC with the [.NET SDK](https://dotnet.microsoft.com/download) 9 or newer: `dotnet build windows/WinCrew.csproj -c Release`. The result is one file, `windows/bin/Release/net48/WinCrew.exe`. The same command compiles it on a Mac, which is enough to find mistakes; trying it is what the [checks on GitHub](.github/workflows/check.yml) are for, on real Windows machines. Nobody needs to own a Windows PC to change WinCrew.
 
-[What MacCrew can and cannot do with it](docs/PERMISSIONS.md)
-
-### 6. Optional: start at login
-
-In MacCrew: **Settings and check › Open at login**.
-
-### Later
-
-| To | Do |
-|---|---|
-| Update | `cd ~/maccrew && git pull && ./scripts/build.sh --install`. The permission stays, because the signature stays the same. |
-| Check that everything works, for example after a macOS update | **Settings and check › Check** |
-| Uninstall | Turn off *Open at login* and *Stay awake*, quit MacCrew (right click on the icon), then delete `~/Applications/MacCrew.app`, `~/Library/Application Support/MacCrew` and `~/maccrew`. Bank programs you turned off stay off: turn them on first if you want them back. |
-
-### When something goes wrong
+### When something goes wrong on the Mac
 
 | You see | It means |
 |---|---|
@@ -143,43 +183,61 @@ A few words you will meet:
 ```bash
 swift build                                   # compile while you work, a few seconds
 ./scripts/test.sh                             # all tests, a few seconds once it is compiled
-.build/debug/MacCrew --demo                       # open it with made-up data; deletes nothing
+.build/debug/MacCrew --demo                   # open it with made-up data; deletes nothing
+python3 scripts/shared.py --check             # do the Mac and the Windows app still agree?
 ./scripts/build.sh --install                  # the real app
 ```
 
 ```mermaid
 flowchart LR
-  subgraph MacCrew["Sources/MacCrew: what you see"]
-    App["App.swift<br/>icon, panel, window"] --> Model["Model.swift<br/>state of the screens"]
-    Pages["Pages, DiskViews, BatteryViews"] --> Model
+  Shared["shared/*.json<br/>version, colours, caches, words"]
+  subgraph Mac["MacCrew, in Swift"]
+    MacUI["Sources/MacCrew<br/>icon, panel, pages"] --> MacCore["Sources/MacCrewCore<br/>disk, battery, awake, jobs"]
   end
-  subgraph Core["Sources/MacCrewCore: what it does, with tests"]
-    Walker["TreeWalker<br/>measures folders"] --> Catalog["Catalog + CacheRules<br/>may go, look first, keep"]
-    Catalog --> Cleaner["Cleaner + DeleteRules<br/>checks again, deletes"]
-    Awake["KeepAwake<br/>lid and screen"]
-    Battery["Battery<br/>programs, bank programs"]
-    Jobs["Jobs, Tools<br/>switches"]
+  subgraph Win["WinCrew, in C#"]
+    WinUI["windows/App<br/>icon, panel, pages"] --> WinCore["windows/Core<br/>disk, battery, awake, startup"]
   end
-  Model --> Walker & Cleaner & Awake & Battery & Jobs
+  Shared -- scripts/shared.py --> MacCore & WinCore
+  MacUI -. same sentences, checked .- WinUI
+  MacCore -. same features, checked .- WinCore
 ```
 
 | To | Change |
 |---|---|
-| Teach it a new cache | One entry in `Sources/MacCrewCore/CacheRules.swift` |
-| Shut one more private folder | One line in `Sources/MacCrewCore/Privacy.swift` |
-| Add a bank program | One entry in `BankProgram.all` in `Sources/MacCrewCore/Battery.swift` |
-| Put your own script into MacCrew | [One JSON file, no build](docs/ADD_A_TOOL.md) |
-| Change a colour or a size | `Sources/MacCrew/Theme.swift` |
-| Take the pictures on this page again | `./scripts/pictures.sh` |
+| Teach both a new cache | One entry in `shared/caches.json`, then `python3 scripts/shared.py` |
+| Change a colour, or the version | `shared/theme.json`, `shared/product.json`, then the same command |
+| Change a sentence | The Mac app, then `python3 scripts/shared.py --follow` |
+| Shut one more private folder | One line in `Privacy.swift` or `Privacy.cs` |
+| Add a bank program (Mac) | One entry in `BankProgram.all` in `Sources/MacCrewCore/Battery.swift` |
+| Put your own script into it | [One JSON file, no build](docs/ADD_A_TOOL.md) |
+| Take the pictures on this page again | `./scripts/pictures.sh`, `python3 scripts/install-pictures.py` |
+| Publish a version | `./scripts/release.sh` |
 
-Useful from a terminal, all read-only: `MacCrew --scan`, `MacCrew --battery`, `MacCrew --check`. The program is `~/Applications/MacCrew.app/Contents/MacOS/MacCrew`.
+### How the two stay the same
+
+They are two programs, because a small native one costs the least battery on each system. What can be shared is shared, and the rest is watched:
+
+1. **Written once.** The version, the colours and the list of caches are in `shared/`. Both apps get them as code.
+2. **Carried over.** `scripts/shared.py --follow` takes sentences that changed in the Mac app to Windows, with *Finder* turned into *File Explorer* and so on.
+3. **Checked.** GitHub refuses a change when a sentence is missing on Windows, or when a feature was changed on one side only. `[mac only]` or `[windows only]` in the commit message says that it was meant.
+
+New code for a feature still has to be written for each side. The check makes sure that nobody forgets.
+
+Useful from a terminal, all read-only: `--scan`, `--battery`, `--check`. The program is `/Applications/MacCrew.app/Contents/MacOS/MacCrew` (or the same below `~/Applications`) and `%LOCALAPPDATA%\Programs\WinCrew\WinCrew.exe`.
 
 ## It should not drain the battery either
 
-MacCrew does not poll. macOS tells it when the lid or the power source changes. One timer runs every ten minutes, and macOS may shift it to run together with others. Measured on an M1 MacBook Air with the window open: 0.03 seconds of CPU in 45 seconds, 17 MB of memory. Reading the whole disk is the one heavy thing (about 75 seconds of CPU for 440 GB). It happens once a day at most by itself, only while plugged in, except for the very first time.
+Neither app polls. The system tells them when the lid or the power source changes. One timer runs every ten minutes, and the system may shift it to run together with others.
+
+| | Left alone | Memory | Download |
+|---|---|---|---|
+| MacCrew, M1 MacBook Air, window open | 0.03 s of CPU in 45 s | 17 MB | 2 MB |
+| WinCrew, Windows 11 and Server 2022 and 2025 | 0 ms of CPU in 60 s | 4 to 6 MB in use, 35 to 61 MB set aside | 0.5 MB |
+
+Reading the whole disk is the one heavy thing (about 75 seconds of CPU for 440 GB on the Mac). It runs at low priority, once a day at most by itself, and only while plugged in, except for the very first time. The Windows numbers come from GitHub's machines and are measured again with every change.
 
 ## Contributing
 
-Issues and pull requests are welcome. Each one is built and tested on macOS 26 and 27. Only the owner can merge or push to `main`.
+Issues and pull requests are welcome. Each one is built and tried on macOS 26 and 27, Windows 11, and Windows Server 2022 and 2025. Only the owner can merge or push to `main`.
 
 Code is under the [MIT License](LICENSE).

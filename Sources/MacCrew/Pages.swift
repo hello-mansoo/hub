@@ -248,6 +248,10 @@ struct SettingsPage: View {
                     Row(title: t("로그인할 때 열기", "Open at login"), note: t("창 없이 메뉴 막대에서 시작합니다", "Starts in the menu bar, without a window"), icon: "power") { Switch(on: model.atLogin, name: t("로그인할 때 열기", "Open at login")) { model.setLogin($0) } }
                     Line()
                     Row(title: t("언어", "Language"), icon: "globe") { Segments(options: [(false, "한국어"), (true, "English")], value: $model.english) }
+                    Line()
+                    Row(title: t("새 버전", "New versions"), note: t("지금 버전은 \(Shared.version)입니다. 새로 받은 파일을 열면 바꿀지 묻습니다", "This is \(Shared.version). Open a newer download and it offers to replace this one"), icon: "arrow.down.circle") {
+                        Button(t("받는 곳 열기", "Open the page")) { NSWorkspace.shared.open(URL(string: Shared.page + "#install")!) }.buttonStyle(QuietButton())
+                    }
                 }
             }
             HStack { Text(t("macOS 업데이트 뒤 점검", "After a macOS update")).font(UI.title).foregroundStyle(UI.text); Spacer()

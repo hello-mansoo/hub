@@ -2,19 +2,19 @@ import AppKit
 import MacCrewCore
 import SwiftUI
 
-/// Colours and sizes of Mansoo Wiki and Teddistory (`src/styles/tokens.css`), each with its dark twin.
+/// Colours and sizes of Mansoo Wiki and Teddistory (`src/styles/tokens.css`), each with its dark twin. The colours are in `shared/theme.json`, for Windows too.
 /// Blue means "you can act here" or "you are here". It is not decoration.
 enum UI {
-    private static func pair(_ light: UInt32, _ dark: UInt32) -> Color {
+    private static func pair(_ both: (UInt32, UInt32)) -> Color {
         func c(_ v: UInt32) -> NSColor { NSColor(srgbRed: CGFloat(v >> 16 & 255) / 255, green: CGFloat(v >> 8 & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1) }
-        return Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? c(dark) : c(light) })
+        return Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? c(both.1) : c(both.0) })
     }
-    static let bg = pair(0xf6f8fb, 0x0f1217), surface = pair(0xffffff, 0x161a21), soft = pair(0xf1f5f9, 0x1e242d)
-    static let text = pair(0x111827, 0xe8ecf2), muted = pair(0x5f6b7a, 0x9ba7b6)
-    static let border = pair(0xdbe3ee, 0x2a323d), borderStrong = pair(0xb8c6d8, 0x465263), dots = pair(0xd5dfec, 0x262e39)
-    static let accent = pair(0x3182f6, 0x5b9dff), accentSoft = pair(0xe9f0ff, 0x1b2b47), accentText = pair(0x1d5fd1, 0x8dbbff), onAccent = pair(0xffffff, 0x0f1217)
-    static let red = pair(0xc81e3a, 0xff8c9c), orange = pair(0xb45309, 0xf5ab62), green = pair(0x0f766e, 0x5fcfbf), thumb = pair(0xffffff, 0xe8ecf2)
-    static let tintOrange = pair(0xfff1e3, 0x33241a), tintGreen = pair(0xe7f7ef, 0x16302a)
+    static let bg = pair(Shared.Colour.bg), surface = pair(Shared.Colour.surface), soft = pair(Shared.Colour.soft)
+    static let text = pair(Shared.Colour.text), muted = pair(Shared.Colour.muted)
+    static let border = pair(Shared.Colour.border), borderStrong = pair(Shared.Colour.borderStrong), dots = pair(Shared.Colour.dots)
+    static let accent = pair(Shared.Colour.accent), accentSoft = pair(Shared.Colour.accentSoft), accentText = pair(Shared.Colour.accentText), onAccent = pair(Shared.Colour.onAccent)
+    static let red = pair(Shared.Colour.red), orange = pair(Shared.Colour.orange), green = pair(Shared.Colour.green), thumb = pair(Shared.Colour.thumb)
+    static let tintOrange = pair(Shared.Colour.tintOrange), tintGreen = pair(Shared.Colour.tintGreen)
 
     static let caption = Font.system(size: 12), captionBold = Font.system(size: 12, weight: .semibold)
     static let body = Font.system(size: 13.5), bodyBold = Font.system(size: 13.5, weight: .semibold)

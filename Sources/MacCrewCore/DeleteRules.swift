@@ -54,7 +54,7 @@ public struct DeleteRules {
         let name = (path as NSString).lastPathComponent
         // The hand edits an editor remembers cannot be made again
         if path.contains("/LocalHistory") { return false }
-        if below(home + "/Library/Caches") != nil { return true }
+        if let rest = below(home + "/Library/Caches") { return rest[0] != "ms-playwright" || rest.count == 2 && CacheRule.testBrowser(String(rest[1])) }
         if let rest = below(home + "/Library/Application Support"), rest.count == 2, CacheRule.electron.contains(String(rest[1])) { return true }
         if path.hasPrefix(home + "/"), CacheRule.all.contains(where: { $0.paths.contains { CacheRule.matches($0, String(path.dropFirst(home.count + 1))) } }) { return true }
         if below(home + "/.Trash") != nil { return true }

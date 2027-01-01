@@ -1,0 +1,86 @@
+{
+  "//": "Caches both apps know by name. Paths are below the home folder, * stands for one folder name. 'close' is what must be closed first: a bundle id on the Mac, a program file on Windows. 'pinned' stays until the owner lets it go. A rule without paths for a system is not used there. Run scripts/shared.py after a change.",
+  "rules": [
+    {
+      "id": "chrome", "title": ["Chrome 캐시", "Chrome cache"],
+      "why": ["웹 페이지를 빨리 열려고 쌓아 둔 사본", "Copies of pages, kept to open them faster"],
+      "after": ["로그인과 방문 기록은 그대로입니다. 처음 한 번만 조금 느립니다", "Sign-ins and history stay. Pages open a little slower once"],
+      "mac": ["Library/Caches/Google/Chrome", "Library/Caches/Google/Chrome-headless"], "macClose": ["com.google.Chrome"],
+      "windows": ["AppData/Local/Google/Chrome/User Data/*/Cache", "AppData/Local/Google/Chrome/User Data/*/Code Cache", "AppData/Local/Google/Chrome/User Data/*/GPUCache"], "windowsClose": ["chrome.exe"]
+    },
+    {
+      "id": "edge", "title": ["Microsoft Edge 캐시", "Microsoft Edge cache"],
+      "why": ["웹 페이지를 빨리 열려고 쌓아 둔 사본", "Copies of pages, kept to open them faster"],
+      "after": ["로그인과 방문 기록은 그대로입니다. 처음 한 번만 조금 느립니다", "Sign-ins and history stay. Pages open a little slower once"],
+      "mac": ["Library/Caches/Microsoft Edge"], "macClose": ["com.microsoft.edgemac"],
+      "windows": ["AppData/Local/Microsoft/Edge/User Data/*/Cache", "AppData/Local/Microsoft/Edge/User Data/*/Code Cache", "AppData/Local/Microsoft/Edge/User Data/*/GPUCache"], "windowsClose": ["msedge.exe"]
+    },
+    {
+      "id": "whale", "title": ["네이버 웨일 캐시", "Naver Whale cache"],
+      "why": ["웹 페이지를 빨리 열려고 쌓아 둔 사본", "Copies of pages, kept to open them faster"],
+      "after": ["로그인과 방문 기록은 그대로입니다. 처음 한 번만 조금 느립니다", "Sign-ins and history stay. Pages open a little slower once"],
+      "windows": ["AppData/Local/Naver/Naver Whale/User Data/*/Cache", "AppData/Local/Naver/Naver Whale/User Data/*/Code Cache", "AppData/Local/Naver/Naver Whale/User Data/*/GPUCache"], "windowsClose": ["whale.exe"]
+    },
+    {
+      "id": "firefox", "title": ["Firefox 캐시", "Firefox cache"],
+      "why": ["웹 페이지를 빨리 열려고 쌓아 둔 사본", "Copies of pages, kept to open them faster"],
+      "after": ["로그인과 방문 기록은 그대로입니다. 처음 한 번만 조금 느립니다", "Sign-ins and history stay. Pages open a little slower once"],
+      "windows": ["AppData/Local/Mozilla/Firefox/Profiles/*/cache2"], "windowsClose": ["firefox.exe"]
+    },
+    {
+      "id": "editors", "title": ["JetBrains·Android Studio 캐시", "JetBrains and Android Studio caches"],
+      "why": ["프로젝트 색인. 코드 수정 이력(LocalHistory)은 남깁니다", "Project indexes. Your edit history (LocalHistory) stays"],
+      "after": ["다음에 열 때 색인을 다시 만듭니다", "Indexed again the next time you open a project"],
+      "mac": ["Library/Caches/JetBrains/*/*", "Library/Caches/Google/AndroidStudio*/*"],
+      "macClose": ["com.jetbrains.intellij", "com.jetbrains.intellij.ce", "com.jetbrains.datagrip", "com.jetbrains.WebStorm", "com.jetbrains.pycharm", "com.google.android.studio"],
+      "windows": ["AppData/Local/JetBrains/*/caches", "AppData/Local/JetBrains/*/index", "AppData/Local/JetBrains/*/log", "AppData/Local/Google/AndroidStudio*/caches", "AppData/Local/Google/AndroidStudio*/index"],
+      "windowsClose": ["idea64.exe", "webstorm64.exe", "pycharm64.exe", "datagrip64.exe", "rider64.exe", "clion64.exe", "goland64.exe", "phpstorm64.exe", "studio64.exe"]
+    },
+    {
+      "id": "gradle", "title": ["Gradle 캐시", "Gradle cache"],
+      "why": ["안드로이드·자바 빌드가 내려받은 파일", "Files an Android or Java build downloaded"], "after": ["필요할 때 다시 받습니다", "Downloaded again when needed"],
+      "mac": [".gradle/caches", ".gradle/wrapper", ".gradle/daemon"], "windows": [".gradle/caches", ".gradle/wrapper", ".gradle/daemon"]
+    },
+    {
+      "id": "nuget", "title": ["NuGet 캐시", "NuGet cache"],
+      "why": ["Visual Studio와 .NET 빌드가 내려받은 파일", "Files a Visual Studio or .NET build downloaded"], "after": ["필요할 때 다시 받습니다", "Downloaded again when needed"],
+      "windows": [".nuget/packages", "AppData/Local/NuGet/v3-cache"], "windowsClose": ["devenv.exe"]
+    },
+    {
+      "id": "xcode", "title": ["Xcode 빌드 결과", "Xcode build output"],
+      "why": ["앱을 빌드하고 남은 중간 파일", "Left over from building apps"], "after": ["다음 빌드 때 다시 만듭니다", "Made again by the next build"],
+      "mac": ["Library/Developer/Xcode/DerivedData", "Library/Developer/CoreSimulator/Caches"], "macClose": ["com.apple.dt.Xcode"]
+    },
+    {
+      "id": "packages", "title": ["pnpm·yarn·node-gyp 캐시", "pnpm, yarn and node-gyp caches"],
+      "why": ["설치할 때 내려받은 사본", "Copies of downloaded packages"], "after": ["필요할 때 다시 받습니다", "Downloaded again when needed"],
+      "mac": ["Library/Caches/pnpm", "Library/Caches/Yarn", "Library/Caches/node-gyp", ".yarn/berry/cache"],
+      "windows": ["AppData/Local/pnpm-cache", "AppData/Local/Yarn/Cache", "AppData/Local/Yarn/Berry/cache", "AppData/Local/node-gyp/Cache"]
+    },
+    {
+      "id": "dumps", "title": ["앱 오류 기록", "Crash dumps"],
+      "why": ["앱이 멈췄을 때 윈도우가 남긴 메모리 사본", "Copies of memory Windows kept when an app crashed"], "after": ["보내 달라는 곳이 없으면 필요 없습니다", "Not needed unless somebody asked for them"],
+      "windows": ["AppData/Local/CrashDumps"]
+    },
+    {
+      "id": "npm", "title": ["npm 캐시", "npm cache"],
+      "why": ["설치할 때 내려받은 패키지 사본", "Copies of downloaded packages"], "after": ["필요할 때 다시 받습니다", "Downloaded again when needed"], "pinned": true,
+      "mac": [".npm/_cacache"], "windows": ["AppData/Local/npm-cache/_cacache"]
+    },
+    {
+      "id": "pip", "title": ["pip 캐시", "pip cache"],
+      "why": ["파이썬 패키지 사본", "Copies of Python packages"], "after": ["필요할 때 다시 받습니다", "Downloaded again when needed"], "pinned": true,
+      "mac": ["Library/Caches/pip"], "windows": ["AppData/Local/pip/cache"]
+    },
+    {
+      "id": "homebrew", "title": ["Homebrew 캐시", "Homebrew cache"],
+      "why": ["설치하고 남은 내려받은 파일", "Downloads left after installing"], "after": ["필요할 때 다시 받습니다", "Downloaded again when needed"], "pinned": true,
+      "mac": ["Library/Caches/Homebrew"]
+    },
+    {
+      "id": "typescript", "title": ["TypeScript 캐시", "TypeScript cache"],
+      "why": ["편집기가 받은 타입 정의", "Type definitions your editor downloaded"], "after": ["필요할 때 다시 받습니다", "Downloaded again when needed"], "pinned": true,
+      "mac": ["Library/Caches/typescript"], "windows": ["AppData/Local/Microsoft/TypeScript"]
+    }
+  ]
+}
