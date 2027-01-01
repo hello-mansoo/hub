@@ -322,12 +322,19 @@ public sealed class Model
 
     // ------------------------------------------------------------ battery
 
+    public DateTime UsesAt;
+    /// <summary>A person goes to a page. The battery page says "the last 2 seconds", so what was counted when the window opened is not good enough for it.</summary>
+    public void Go(Page to)
+    {
+        Page = to; Confirming = false; Question = null; Draw();
+        if (to == Page.Battery && (DateTime.UtcNow - UsesAt).TotalSeconds > 5) LookAtUse();
+    }
     public async void LookAtUse()
     {
         if (Looking || Demo) return;
         Looking = true; Draw();
         try { Uses = await Task.Run(() => Crew.Programs.WithStarters(Crew.Programs.Use(), Startup.Read())); } catch (Exception x) { Log(x); }
-        Looking = false; Draw();
+        UsesAt = DateTime.UtcNow; Looking = false; Draw();
     }
     /// <summary>Programs that start by themselves, or that were turned off here, the hungriest first</summary>
     public List<ProgramUse> Selfmade => Uses.Where(u => u.Starters.Count > 0 && !Known.Guarded(u) && (u.AtStart || u.Running || WasTurnedOff(u))).OrderByDescending(u => u.Cpu).ThenBy(u => u.Name).ToList();

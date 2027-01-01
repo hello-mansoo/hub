@@ -74,6 +74,8 @@ import MacCrewCore
             print("    longest on the page \(watch.during)"); watch.doing = ""
             await test("what starts by itself", n(50)) { _ in await Task.detached { _ = Jobs.withState(Jobs.read()); _ = AppWatch.barApps() }.value }
             await test("which programs use the battery (looks twice)", n(50)) { _ in await Task.detached { let u = Programs.use(over: 0.1); _ = Banks.read(u.all) }.value }
+            m.usesAt = .distantPast; m.go(.battery); do { let s = Date(); while m.usesAt == .distantPast || m.lookingAtUse, Date().timeIntervalSince(s) < 20 { await rest(0.05) } }
+            say("the battery page shows the last 2 seconds, not what was counted before", Date().timeIntervalSince(m.usesAt ?? .distantPast) < 5)
             await test("is there a new version", n(50)) { _ in _ = try? await Updates.latest() }
             await test("writing an error down", n(1000)) { i in Problems.note("cost", "line \(i)") }
             await test("making a report", n(50)) { _ in _ = Problems.mail(Words("x", "x"), "y") }

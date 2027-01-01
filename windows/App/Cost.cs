@@ -87,6 +87,8 @@ public static class Cost
                 await Case("the window: from page to page", N(300), async i => { m.Page = (Page)(i % 6); m.Draw(); await Idle(); });
                 await Case("what starts by itself", N(50), _ => Task.Run(() => { Startup.Read(); }));
                 await Case("which programs use the battery (looks twice)", N(50), _ => Task.Run(() => { Programs.Use(0.1); }));
+                m.UsesAt = DateTime.MinValue; m.Go(Page.Battery); for (int i = 0; i < 400 && (m.Looking || m.UsesAt == DateTime.MinValue); i++) await Task.Delay(50);
+                Say("the battery page shows the last 2 seconds, not what was counted before", (DateTime.UtcNow - m.UsesAt).TotalSeconds < 5);
                 await Case("is there a new version", N(50), async _ => { try { await Task.Run(Updates.Latest); } catch (Exception) { } });
                 await Case("writing an error down", N(1000), i => { Problems.Note("cost", "line " + i); return Task.CompletedTask; });
                 await Case("making a report", N(50), _ => { Problems.Write(new("x", "x"), "y"); return Task.CompletedTask; });

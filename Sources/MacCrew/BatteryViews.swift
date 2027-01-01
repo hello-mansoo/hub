@@ -118,7 +118,7 @@ struct BankNote: View {
                     Text(t("켜진 뒤로 CPU \(spanText(on.reduce(0) { $0 + $1.cpu }))", "\(spanText(on.reduce(0) { $0 + $1.cpu })) of CPU since they started")).font(UI.caption).foregroundStyle(UI.muted)
                 }
                 Spacer()
-                Button(t("보기", "See")) { model.page = .battery; open() }.buttonStyle(QuietButton())
+                Button(t("보기", "See")) { model.go(.battery); open() }.buttonStyle(QuietButton())
             }.padding(12).background(UI.tintOrange, in: RoundedRectangle(cornerRadius: 12))
         }
     }

@@ -94,7 +94,7 @@ Remove-Item $pause; Hold 1.5; Still "3-overview"
 if (Press "^node_modules of idle projects" -Row) { Hold 2.5; Still "4-projects"; [void](Press "^node_modules of idle projects" -Row); Hold 1 }
 if (-not (Find "^Delete \d" 2)) { [Desk]::Wheel(-4) }; Hold 0.5
 if (Press "^Delete \d") { Hold 2; Still "5-question"; [void](Press "^Delete$"); [void](Find "^Done$" 120); Hold 2.5; Still "6-deleted"; [void](Press "^Done$"); Hold 1 }
-[void](Press "^Battery"); Hold 4; Still "7-battery"
+[void](Press "^Battery"); Hold 7; Still "7-battery"
 [void](Press "^Stay awake"); Hold 1.5; if (Press "^Keep running") { Hold 2.5; Still "8-awake" }
 [void](Press "^Programs"); Hold 2.5; Still "9-programs"
 foreach ($w in Windows "WinCrew") { try { $w.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close() } catch { } }; Hold 1

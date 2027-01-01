@@ -332,6 +332,11 @@ struct BarApp: Identifiable, Equatable {
 
     // MARK: battery
 
+    /// A person goes to a page. The battery page says "the last 2 seconds", so what was counted when the window opened is not good enough for it.
+    func go(_ to: Page) {
+        page = to; confirming = false
+        if to == .battery, Date().timeIntervalSince(usesAt ?? .distantPast) > 5 { lookAtUse() }
+    }
     func lookAtUse() {
         guard !lookingAtUse, !demo else { return }
         lookingAtUse = true
