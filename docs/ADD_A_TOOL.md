@@ -47,4 +47,4 @@ The folder is `%LOCALAPPDATA%\WinCrew\tools` (**Programs › Open the tools fold
 }
 ```
 
-Your own tasks in Task Scheduler appear under **Scheduled jobs** without a JSON file.
+Uninstalling WinCrew leaves this folder alone unless it is empty. Your own tasks in Task Scheduler appear under **Scheduled jobs** without a JSON file.

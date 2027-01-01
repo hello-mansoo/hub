@@ -146,7 +146,8 @@ public static class Json
     public static void Write<T>(string path, T value)
     {
         string next = path + ".new";
-        File.WriteAllText(next, Text(value));
+        // On the disk before it takes the place of the older one, so that a power cut does not leave an empty file
+        using (var f = new FileStream(next, FileMode.Create)) { byte[] b = Encoding.UTF8.GetBytes(Text(value)); f.Write(b, 0, b.Length); f.Flush(true); }
         if (File.Exists(path)) File.Replace(next, path, null); else File.Move(next, path);
     }
 }

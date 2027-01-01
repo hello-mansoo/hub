@@ -46,7 +46,16 @@ public static class Installer
         Startup.OpenAtLogin(false, Program);
         try { File.Delete(Link); } catch (Exception) { }
         Registry.CurrentUser.DeleteSubKeyTree(Uninstall + Shared.Name, false);
-        try { Directory.Delete(Paths.Local + @"\" + Shared.Name, true); } catch (Exception) { }
+        Registry.CurrentUser.DeleteSubKeyTree(Switch.Memory, false);
+        // The tools folder holds what the person wrote, so it stays unless it is empty
+        try
+        {
+            var ours = new DirectoryInfo(Paths.Local + @"\" + Shared.Name);
+            foreach (var f in ours.GetFiles()) f.Delete();
+            foreach (var d in ours.GetDirectories()) if (!Paths.Same(d.Name, "tools")) d.Delete(true); else if (d.GetFileSystemInfos().Length == 0) d.Delete();
+            if (ours.GetFileSystemInfos().Length == 0) ours.Delete();
+        }
+        catch (Exception) { }
         // A program cannot delete its own file while it runs; a moment later cmd does
         Process.Start(new ProcessStartInfo(Paths.Windows + @"\System32\cmd.exe", $"/d /c ping -n 3 127.0.0.1 >nul & del /q \"{Program}\" & rmdir \"{Folder}\"") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetTempPath() })?.Dispose();
     }

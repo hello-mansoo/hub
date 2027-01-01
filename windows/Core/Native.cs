@@ -21,7 +21,7 @@ public static unsafe class Native
     [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)] public static extern bool MoveFileEx(string from, string to, uint flags);
     [DllImport("kernel32", SetLastError = true)] static extern bool DeviceIoControl(SafeFileHandle h, uint code, uint* input, int inSize, uint* output, int outSize, out int got, IntPtr overlapped);
 
-    public const uint ShareAll = 7, OpenExisting = 3, Backup = 0x02000000, OpenLink = 0x00200000, ListFolder = 1, Delete = 0x10000, ReadAttributes = 0x80;
+    public const uint ShareAll = 7, OpenExisting = 3, Backup = 0x02000000, OpenLink = 0x00200000, ListFolder = 1, Delete = 0x10000, ReadAttributes = 0x80, WriteData = 2;
     public const uint NoFile = 0xFFFFFFFF, IsFolder = 0x10, IsLink = 0x400, IsReadOnly = 1, RecallOnOpen = 0x40000;
 
     public static SafeFileHandle OpenFolder(string path, uint access = ListFolder, uint flags = 0) => CreateFile(Paths.Long(path), access, ShareAll, IntPtr.Zero, OpenExisting, Backup | flags, IntPtr.Zero);
@@ -191,7 +191,15 @@ public static unsafe class Native
     public static bool WritePower(Guid scheme, Guid group, Guid setting, bool plugged, uint value) => (plugged ? PowerWriteACValueIndex(IntPtr.Zero, ref scheme, ref group, ref setting, value) : PowerWriteDCValueIndex(IntPtr.Zero, ref scheme, ref group, ref setting, value)) == 0;
 
     /// <summary>SYSTEM_POWER_CAPABILITIES: is there a lid, and does the PC sleep the new way ("Modern Standby", where an idle screen means sleep)</summary>
-    public static (bool Lid, bool Modern) PowerCapabilities() { byte* c = stackalloc byte[256]; return GetPwrCapabilities(c) != 0 ? (c[2] != 0, c[18] != 0) : (false, false); }
+    public static (bool Lid, bool Modern) PowerCapabilities() { byte* c = stackalloc byte[256]; return GetPwrCapabilities(c) != 0 ? (c[2] != 0, c[20] != 0) : (false, false); }
+
+    [DllImport("powrprof")] static extern byte SetSuspendState(byte hibernate, byte force, byte noWake);
+    /// <summary>What closing the lid would have done, for a lid that is closed already</summary>
+    public static void Rest(bool hibernate)
+    {
+        if (PowerCapabilities().Modern) SendMessageTimeout((IntPtr)0xFFFF, 0x112, (IntPtr)0xF170, (IntPtr)2, 2, 500, out _);  // such a PC sleeps with its screen
+        else SetSuspendState((byte)(hibernate ? 1 : 0), 0, 0);
+    }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct Reason { public uint Version, Flags; [MarshalAs(UnmanagedType.LPWStr)] public string Text; public IntPtr A, B, C; }
     [DllImport("kernel32", SetLastError = true)] static extern IntPtr PowerCreateRequest(ref Reason r);

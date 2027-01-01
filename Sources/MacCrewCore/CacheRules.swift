@@ -22,6 +22,9 @@ public struct CacheRule {
     /// Whole cache folders that hold nothing but updates (Squirrel, electron-updater)
     static func onlyUpdates(_ folder: String) -> Bool { folder.hasSuffix(".ShipIt") || folder.hasSuffix("-updater") }
 
+    /// A browser Playwright downloaded, such as chromium_headless_shell-1208. Beside them lie profiles of other tools (mcp-chrome-…) in which a person is signed in.
+    static func testBrowser(_ folder: String) -> Bool { folder.range(of: "^(chromium|firefox|webkit|ffmpeg|winldd|android)(_[a-z0-9_]+)?-[0-9]+$", options: .regularExpression) != nil }
+
     static func matches(_ pattern: String, _ path: String) -> Bool {
         let p = pattern.split(separator: "/"), q = path.split(separator: "/")
         return p.count == q.count && zip(p, q).allSatisfy { a, b in a.hasSuffix("*") ? b.hasPrefix(a.dropLast()) : a == b }

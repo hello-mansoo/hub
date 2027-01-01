@@ -25,6 +25,9 @@ public sealed class CacheRule
     /// <summary>Whole folders that hold nothing but updates (electron-updater, Squirrel)</summary>
     public static bool OnlyUpdates(string folder) => folder.EndsWith("-updater", StringComparison.OrdinalIgnoreCase) || Crew.Paths.Same(folder, "SquirrelTemp");
 
+    /// <summary>A browser Playwright downloaded, such as chromium_headless_shell-1208. Beside them lie profiles of other tools (mcp-chrome-…) in which a person is signed in.</summary>
+    public static bool TestBrowser(string folder) => System.Text.RegularExpressions.Regex.IsMatch(folder, "^(chromium|firefox|webkit|ffmpeg|winldd|android)(_[a-z0-9_]+)?-[0-9]+$");
+
     public static bool Matches(string pattern, string[] path)
     {
         string[] p = pattern.Split('/');

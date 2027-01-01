@@ -146,7 +146,7 @@ public sealed class Model
         watch.Start();
         try
         {
-            var around = await Task.Run(Surroundings.Here);
+            var around = await Task.Run(() => { Remover.Continue(new DeleteRules()); return Surroundings.Here(); });
             if (first) Take(await Task.Run(() => Scanner.Report(Scanner.Quick(), around, kept, true)));
             var r = await Task.Run(() => Scanner.Report(w, around, kept));
             Progress = null; Take(r);
@@ -219,15 +219,18 @@ public sealed class Model
 
     // ------------------------------------------------------------ awake
 
-    public async void SetLid(bool on)
+    /// <param name="limit">The time or the battery ended it, not the person</param>
+    public async void SetLid(bool on, bool limit = false)
     {
         if (AwakeBusy) return;
         AwakeNote = null;
         DateTime? until = on && Prefs.Hours > 0 ? DateTime.UtcNow.AddHours(Prefs.Hours) : null;
         if (Demo) { LidOn = on; Until = until; Draw(); IconChanged?.Invoke(); return; }
         AwakeBusy = true; Draw();
-        var failure = await Task.Run(() => { try { if (on) return LidAwake.TurnOn(until, self); LidAwake.Restore(); return null; } catch (Exception x) { return new Words(x.Message); } });
-        AwakeBusy = false; AwakeNote = failure?.Text; LidOn = on && failure == null; Until = LidOn ? until : null;
+        var failure = await Task.Run(() => { try { return on ? LidAwake.TurnOn(until, self) : LidAwake.Restore() ? null : new Words("윈도우가 설정을 되돌리지 못했습니다. 한 번 더 꺼 보세요", "Windows did not take the setting back. Turn it off once more"); } catch (Exception x) { return new Words(x.Message); } });
+        AwakeBusy = false; if (failure != null || !limit) AwakeNote = failure?.Text; LidOn = failure == null ? on : LidAwake.Current != null; Until = LidOn ? until : null;
+        // The lid was closed long ago, so Windows would not notice it any more
+        if (limit && !LidOn && lidClosed && LidAwake.LidAction(!Power.OnBattery) is { } act and (1 or 2)) Native.Rest(act == 2);
         Plan(); Draw(); IconChanged?.Invoke();
     }
     public void SetHours(double hours)
@@ -263,8 +266,8 @@ public sealed class Model
         if (Demo) return;
         Power = PowerState.Read(lidClosed);
         if (!LidOn || AwakeBusy) return;
-        if (Until is { } at && at <= DateTime.UtcNow) { SetLid(false); AwakeNote = T("시간이 다 되어 껐습니다", "Turned off because the time was up"); }
-        else if (Power.OnBattery && Power.Percent <= Prefs.Floor) { int p = Power.Percent ?? 0; SetLid(false); AwakeNote = T($"배터리가 {p}%라서 껐습니다", $"Turned off at {p}% battery"); }
+        if (Until is { } at && at <= DateTime.UtcNow) { SetLid(false, true); AwakeNote = T("시간이 다 되어 껐습니다", "Turned off because the time was up"); }
+        else if (Power.OnBattery && Power.Percent <= Prefs.Floor) { int p = Power.Percent ?? 0; SetLid(false, true); AwakeNote = T($"배터리가 {p}%라서 껐습니다", $"Turned off at {p}% battery"); }
     }
 
     /// <summary>The only clock WinCrew has. Windows joins it with others, and it takes a few milliseconds.</summary>

@@ -75,7 +75,7 @@ public static class Catalog
         foreach (var rule in CacheRule.All) Add(rule.Id, rule.Title, rule.Why, rule.After, below.Where(x => rule.Paths.Any(p => CacheRule.Matches(p, x.Parts!))).Select(x => x.Path), rule.Close);
 
         // Every browser kind keeps its newest build: projects of today test with it
-        var old = Inside(local + @"\ms-playwright").GroupBy(p => Paths.Name(p).Split('-') is var n ? string.Join("-", n.Take(n.Length - 1)) : "").SelectMany(g => g.OrderBy(Revision).Take(g.Count() - 1)).ToList();
+        var old = Inside(local + @"\ms-playwright").Where(p => CacheRule.TestBrowser(Paths.Name(p))).GroupBy(p => Paths.Name(p).Split('-') is var n ? string.Join("-", n.Take(n.Length - 1)) : "").SelectMany(g => g.OrderBy(Revision).Take(g.Count() - 1)).ToList();
         Add("playwright", new Words($"예전 테스트용 브라우저 {old.Count}개", $"{old.Count} old test browsers"), new Words("Playwright가 새 판을 받으면서 남긴 옛 판. 종류마다 최신 판은 남깁니다", "Older Playwright builds. The newest of each kind stays"),
             new Words("옛 판을 쓰는 프로젝트는 npx playwright install로 다시 받습니다", "A project pinned to one gets it back with npx playwright install"), old, ticked: false);
 
@@ -126,6 +126,7 @@ public static class Catalog
         Largest(found.GroupBy(x => Paths.Up(x.Path), StringComparer.OrdinalIgnoreCase).Select(g => new Piece { Name = Paths.Name(g.Key), Place = Place(g.Key, s), Paths = g.Select(x => x.Path).OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToList(), Bytes = g.Sum(x => x.Bytes), Changed = g.Max(x => x.Touched) }));
 
     /// <summary>The folder itself is a week old too. What an installer unpacked a minute ago often carries dates of years ago.</summary>
+    /// <summary>The dates of the folder itself; what lies deeper is looked at when it is deleted (Remover.Newest)</summary>
     public static bool StaleTemp(string path, Surroundings s) { try { return Math.Min((s.Now - Directory.GetCreationTimeUtc(path)).TotalDays, (s.Now - Directory.GetLastWriteTimeUtc(path)).TotalDays) > 7; } catch (Exception) { return false; } }
 
     static bool IsIdle(DateTime touched, Surroundings s) => (s.Now - touched).TotalDays > 30;

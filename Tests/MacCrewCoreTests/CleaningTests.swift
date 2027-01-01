@@ -92,6 +92,9 @@ import Testing
         h.file("Library/Caches/Google/Chrome/a", kb: 60 * mb)
         h.file("Library/Caches/JetBrains/IntelliJIdea2023.2/index/a", kb: 40 * mb); h.file("Library/Caches/JetBrains/IntelliJIdea2023.2/LocalHistory/h", kb: 30 * mb)
         h.file("Library/Caches/ms-playwright/chromium-1208/a", kb: 30 * mb); h.file("Library/Caches/ms-playwright/chromium-1243/a", kb: 30 * mb)
+        // Profiles in which somebody is signed in lie in the same folder
+        for p in ["mcp-chrome-1a2b3c4", "mcp-chrome-1234567"] { h.file("Library/Caches/ms-playwright/\(p)/a", kb: 30 * mb); #expect(DeleteRules(home: h.home).refusal(h.home + "/Library/Caches/ms-playwright/" + p) != nil) }
+        #expect(DeleteRules(home: h.home).refusal(h.home + "/Library/Caches/ms-playwright") != nil)
         h.file(".npm/_cacache/a", kb: 30 * mb)
         h.file("tmp-claude/s/100/scratchpad/w/node_modules/a", kb: 50 * mb, daysOld: 3); h.file("tmp-claude/s/100/scratchpad/film.mov", kb: 110 * mb, daysOld: 3)
         h.file("tmp-claude/s/200/scratchpad/w/node_modules/a", kb: 120 * mb)

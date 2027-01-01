@@ -91,7 +91,7 @@ public class ProgramTests
         string exe = Build(folder, "ExampleShield", "class S : System.ServiceProcess.ServiceBase { static void Main() { Run(new S()); } }", false);
         try
         {
-            Assert.True(Run.Program(sc, new[] { "create", "ExampleShield", "binPath=", "\"" + exe + "\"", "start=", "auto" }).Ok); Startup.StartService("ExampleShield");
+            Assert.True(Run.Program(sc, new[] { "create", "ExampleShield", "binPath=", "\"" + exe + "\"", "start=", "delayed-auto" }).Ok); Startup.StartService("ExampleShield");
             var u = Look(exe); Assert.True(u.Running && u.AtStart); Assert.False(Known.Guarded(u)); Assert.Equal(StarterKind.Service, Assert.Single(u.Starters).Kind);
             Assert.Null(Switch.Do(Switch.OrderFor(u, false), App));
             u = Look(exe); Assert.False(u.Running); Assert.False(u.AtStart); Assert.Equal(4, StartType());
@@ -102,6 +102,7 @@ public class ProgramTests
                 Until(() => !Look(exe).Running, 90, "the minute is over"); Assert.True(helper.WaitForExit(10_000)); Assert.Equal(0, helper.ExitCode);
             }
             Assert.Null(Switch.Do(Switch.OrderFor(Look(exe), true), App)); u = Look(exe); Assert.True(u.Running && u.AtStart); Assert.Equal(2, StartType());
+            using (var k = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\ExampleShield")) Assert.Equal(1, k!.GetValue("DelayedAutostart"));  // a little later, as before
         }
         finally { Startup.StopService("ExampleShield"); Run.Program(sc, new[] { "delete", "ExampleShield" }); Thread.Sleep(500); Remover.Remove(folder); }
         static int StartType() { using var k = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\ExampleShield"); return (int)k!.GetValue("Start"); }
@@ -120,6 +121,39 @@ public class ProgramTests
             Programs.Close(Look(exe)); Until(() => !Look(exe).Running, 10, "it closes");
         }
         finally { key.DeleteValue("ExampleLauncher", false); using var ok = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run", true); ok?.DeleteValue("ExampleLauncher", false); Thread.Sleep(300); Remover.Remove(folder); }
+    }
+
+    [Fact] public void WhatWasOffBeforeStaysOff()
+    {
+        const string run = @"Software\Microsoft\Windows\CurrentVersion\Run"; string folder = Paths.Local + @"\Programs\Example Pair", exe = Build(folder, "ExamplePair", "class P { static void Main() { } }", false);
+        using var key = Registry.CurrentUser.CreateSubKey(run); foreach (string n in new[] { "ExampleOne", "ExampleTwo" }) key.SetValue(n, $"\"{exe}\" {n}");
+        bool On(string n) => Startup.Read(false).Single(s => s.Id == n).On;
+        try
+        {
+            Startup.Set(Startup.Read(false).Single(s => s.Id == "ExampleTwo"), false); Assert.True(On("ExampleOne") && !On("ExampleTwo"));
+            Assert.Null(Switch.Do(Switch.OrderFor(Look(exe), false), App)); Assert.False(On("ExampleOne") || On("ExampleTwo"));
+            Assert.Null(Switch.Do(Switch.OrderFor(Look(exe), true), App)); Assert.True(On("ExampleOne")); Assert.False(On("ExampleTwo"));
+        }
+        finally
+        {
+            using var ok = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run", true);
+            foreach (string n in new[] { "ExampleOne", "ExampleTwo" }) { key.DeleteValue(n, false); ok?.DeleteValue(n, false); }
+            Registry.CurrentUser.DeleteSubKeyTree(Switch.Memory, false); Thread.Sleep(300); Remover.Remove(folder);
+        }
+    }
+
+    [Fact] public void TheHelperEndsOnlyFilesOfTheProgramItWasAskedAbout()
+    {
+        if (!Switch.IsAdmin) return;
+        using var h = new FakeHome(); Directory.CreateDirectory(h[@"a\one"]); Directory.CreateDirectory(h[@"b\two"]); string one = h[@"a\one\one.exe"], two = h[@"b\two\two.exe"]; File.Copy(Ping, one); File.Copy(Ping, two);
+        Process Start(string f) => Process.Start(new ProcessStartInfo(f, "-n 60 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Paths.Windows })!;
+        using var p = Start(one); using var q = Start(two);
+        try
+        {
+            Assert.Equal(0, Switch.AsAdmin(Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(Json.Text(new Order { Name = "x", Files = { one, two } })))));
+            Assert.True(p.WaitForExit(5000)); Assert.False(q.HasExited);
+        }
+        finally { if (!p.HasExited) p.Kill(); if (!q.HasExited) q.Kill(); p.WaitForExit(); q.WaitForExit(); }
     }
 
     [Fact] public void AScheduledJobIsTurnedOffAndOn()
@@ -152,6 +186,13 @@ public class AwakeTests
             Assert.Contains("WinCrew", Switch.IsAdmin ? Run.Program(Paths.Windows + @"\System32\powercfg.exe", new[] { "/requests" }).Out : "WinCrew");
             LidAwake.Restore(); Assert.Equal((1u, 1u), Lid); Assert.Null(LidAwake.Current); Assert.False(Once);
         }
+        finally { LidAwake.Restore(); Force(was.Item1 ?? 1); }
+    }
+    [Fact] public void WithoutTheSecondWinCrewNothingStaysChanged()
+    {
+        var was = Lid; if (was.Item1 == null) return;
+        Force(1);
+        try { Assert.NotNull(LidAwake.TurnOn(null, @"C:\nowhere\WinCrew.exe")); Assert.Equal((1u, 1u), Lid); Assert.Null(LidAwake.Current); Assert.False(Once); }
         finally { LidAwake.Restore(); Force(was.Item1 ?? 1); }
     }
     [Fact] public void TheLidSettingGoesBackWhenWinCrewIsGone()

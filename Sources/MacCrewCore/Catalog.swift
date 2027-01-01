@@ -72,7 +72,7 @@ public enum Catalog {
         }
 
         // Every browser kind keeps its newest build: projects of today test with it
-        let builds = Dictionary(grouping: children(caches + "/ms-playwright")) { ($0 as NSString).lastPathComponent.split(separator: "-").dropLast().joined(separator: "-") }
+        let builds = Dictionary(grouping: children(caches + "/ms-playwright").filter { CacheRule.testBrowser(($0 as NSString).lastPathComponent) }) { ($0 as NSString).lastPathComponent.split(separator: "-").dropLast().joined(separator: "-") }
         let old = builds.values.flatMap { $0.sorted { revision($0) < revision($1) }.dropLast() }
         add("playwright", Words("예전 테스트용 브라우저 \(old.count)개", "\(old.count) old test browsers"), Words("Playwright가 새 판을 받으면서 남긴 옛 판. 종류마다 최신 판은 남깁니다", "Older Playwright builds. The newest of each kind stays"),
             Words("옛 판을 쓰는 프로젝트는 npx playwright install로 다시 받습니다", "A project pinned to one gets it back with npx playwright install"), old, ticked: false)

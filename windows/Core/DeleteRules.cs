@@ -70,7 +70,7 @@ public sealed class DeleteRules
         if (CacheRule.All.Any(r => r.Paths.Any(p => CacheRule.Matches(p, rest)))) return true;
         if (Paths.Rest(path, Home + @"\AppData\Roaming") is { Length: 2 } app && CacheRule.Electron.Contains(app[1])) return true;
         if (Paths.Rest(path, Home + @"\AppData\Local") is { Length: 1 } local && CacheRule.OnlyUpdates(local[0])) return true;
-        if (Paths.Rest(path, Home + @"\AppData\Local\ms-playwright") is { Length: 1 }) return true;
+        if (Paths.Rest(path, Home + @"\AppData\Local\ms-playwright") is { Length: 1 } browser) return CacheRule.TestBrowser(browser[0]);
         if (Paths.Rest(path, Home + @"\AppData\Local\Temp") is { Length: 1 }) return true;
         // In a project of the home folder, never inside AppData or a hidden folder
         return TreeWalker.GeneratedNames.Contains(name) && rest.Length >= 2 && !Paths.Same(rest[0], "AppData") && !rest[0].StartsWith(".");

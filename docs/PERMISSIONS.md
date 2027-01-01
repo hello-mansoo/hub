@@ -15,11 +15,12 @@ MacCrew and WinCrew can delete files, and MacCrew can be given Full Disk Access.
 
 ## What they may delete
 
-They delete as you, never as root or administrator. Every path passes [`DeleteRules.swift`](../Sources/MacCrewCore/DeleteRules.swift) or [`DeleteRules.cs`](../windows/Core/DeleteRules.cs) twice: when the list is made, and again right before the delete.
+They delete as you and never ask for root or an administrator to do it. Every path passes [`DeleteRules.swift`](../Sources/MacCrewCore/DeleteRules.swift) or [`DeleteRules.cs`](../windows/Core/DeleteRules.cs) twice: when the list is made, and again right before the delete.
 
 - **For good:** only places on a list of things that are made again (caches, temporary files, `node_modules` of projects nobody touched for a month) and the Trash or Recycle Bin when you empty it. Ticked for you is only what is known by name. What you untick in an opened row is remembered.
 - **To the Trash or Recycle Bin only:** your own files in Desktop, Documents, Downloads, Movies or Videos, Music and Pictures; on the Mac also folders that finished work left behind. Nothing here is ticked for you.
 - **Nothing else.** Another path is refused, even if a bug put it on the list.
+- **Whole or not at all.** On Windows a folder in which a program or a library runs is left alone. A delete that a power cut interrupts is ended at the next start, by the same rules.
 
 They also refuse
 
@@ -61,4 +62,5 @@ To read the exact scripts on the Mac: `MacCrew --lid-script /tmp/flag 1` and `Ma
 
 - The signing certificate is self-made and stays in `~/Library/Application Support/MacCrew/signing`, with its password beside it, readable only by you. A program that already runs as you could sign something as MacCrew with it. If you have an Apple Developer ID, build with `MACCREW_SIGN_IDENTITY="Developer ID Application: …"` instead.
 - The last report (`report.json`) contains names of large files, in a folder only your account can read.
+- WinCrew lies in a folder that you may write to, as every app without an administrator does. A program that already runs as you could put another file there before you allow *Do you want to allow…*.
 - Turning a program off does not remove it. An updater of its own may start it again: *Tell me when one comes back* looks every ten minutes.

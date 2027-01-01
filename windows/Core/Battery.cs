@@ -159,7 +159,9 @@ public static unsafe class Programs
         bool Windows() { var open = Native.OpenWindows(); return Mine().Any(p => open.ContainsKey(p.Pid)); }
         var windows = Native.OpenWindows();
         foreach (var p in Mine()) if (windows.TryGetValue(p.Pid, out var list)) foreach (var w in list) Native.PostMessage(w, 0x10, IntPtr.Zero, IntPtr.Zero);  // WM_CLOSE
-        for (int i = 0; i < 16 && Mine().Count > 0 && (Windows() || i < 4); i++) Thread.Sleep(250);
+        // Four seconds for a window to close. A program that had one may still be writing its files afterwards, so it gets twelve.
+        bool had = Mine().Any(p => windows.ContainsKey(p.Pid));
+        for (int i = 0; Mine().Count > 0 && i < (Windows() ? 16 : had ? 48 : 4); i++) Thread.Sleep(250);
         if (Windows()) return new Words("앱이 저장할지 묻고 있는지 확인하세요", "See whether the app is asking about unsaved work");
         bool denied = false;
         foreach (var p in Mine())

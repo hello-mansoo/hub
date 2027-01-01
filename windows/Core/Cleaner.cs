@@ -27,12 +27,12 @@ public sealed class CleanSummary
 
 public sealed class Cleaner
 {
-    readonly DeleteRules rules; readonly Func<HashSet<string>> running; readonly Func<string, bool> recycle; readonly string? log; readonly Surroundings around;
+    readonly DeleteRules rules; readonly Func<HashSet<string>?> running; readonly Func<string, bool> recycle; readonly string? log; readonly Surroundings around;
 
-    /// <param name="running">Program files running now</param>
-    public Cleaner(DeleteRules? rules = null, Func<HashSet<string>>? running = null, Func<string, bool>? recycle = null, string? log = null, Surroundings? around = null)
+    /// <param name="running">Program files running now. null when Windows does not say: then nothing is deleted.</param>
+    public Cleaner(DeleteRules? rules = null, Func<HashSet<string>?>? running = null, Func<string, bool>? recycle = null, string? log = null, Surroundings? around = null)
     {
-        this.rules = rules ?? new DeleteRules(); this.running = running ?? Programs.RunningFiles; this.recycle = recycle ?? Native.Recycle; this.log = log;
+        this.rules = rules ?? new DeleteRules(); this.running = running ?? (() => Programs.RunningFiles() is { Count: > 0 } r ? r : null); this.recycle = recycle ?? Native.Recycle; this.log = log;
         this.around = around ?? new Surroundings { Home = this.rules.Home };
     }
 
@@ -53,7 +53,8 @@ public sealed class Cleaner
     (bool, Words) Clean(DiskItem item)
     {
         // Asked again here: a program may have been opened since the list was made
-        if (running().Overlaps(item.CloseFirst)) return (false, new Words("앱이 켜져 있어 그대로 두었습니다", "The app is open, so nothing was touched"));
+        if (running() is not { } open) return (false, new Words("지금 켜진 프로그램을 알 수 없어 그대로 두었습니다", "Windows does not say what is open, so nothing was touched"));
+        if (open.Overlaps(item.CloseFirst)) return (false, new Words("앱이 켜져 있어 그대로 두었습니다", "The app is open, so nothing was touched"));
         switch (item.Act)
         {
             case Act.DockerBuildCache or Act.DockerDanglingImages:
@@ -71,7 +72,7 @@ public sealed class Cleaner
                     if (rules.Refusal(path) is { } why) failed.Add(why);
                     // Somebody has come back to the project since the list was made
                     else if (TreeWalker.GeneratedNames.Contains(Paths.Name(path)) && Directory.Exists(path) && !Catalog.IdleProject(path, around)) failed.Add(InUse);
-                    else if (Paths.Same(Paths.Up(path), rules.Home + @"\AppData\Local\Temp") && Directory.Exists(path) && !Catalog.StaleTemp(path, around)) failed.Add(InUse);
+                    else if (Paths.Same(Paths.Up(path), rules.Home + @"\AppData\Local\Temp") && Directory.Exists(path) && (!Catalog.StaleTemp(path, around) || (around.Now - Remover.Newest(path)).TotalDays <= 7)) failed.Add(InUse);
                     else if (Remover.Remove(path) is { } left) failed.Add(left);
                 }
                 if (failed.Count == 0) return (true, new Words("지웠습니다", "Deleted"));
@@ -88,7 +89,8 @@ public sealed class Cleaner
 }
 
 /// <summary>Deletes a folder that DeleteRules allowed. First it gets another name: Windows refuses that while any program has anything inside open,
-/// so a folder in use stays whole instead of losing half of its files.</summary>
+/// so a folder in use stays whole instead of losing half of its files. Programs and libraries that run are not "open" for Windows, so they are asked one by one.
+/// What was begun is written down, and ended at the next start if the PC was switched off meanwhile.</summary>
 public static unsafe class Remover
 {
     const string Mark = ".wincrew-removing";
@@ -96,18 +98,59 @@ public static unsafe class Remover
     /// <summary>null when everything is gone, otherwise what happened</summary>
     public static Words? Remove(string path)
     {
-        uint about = Native.GetFileAttributes(Paths.Long(path));
-        if (about == Native.NoFile) return null;
         string aside = path + Mark;
+        if (!End(aside)) return Some;
+        uint about = Native.GetFileAttributes(Paths.Long(path));
+        if (about == Native.NoFile) { Forget(path); return null; }
+        if (Loaded(path, about)) return Cleaner.InUse;
+        Note(path);
         if (!Native.MoveFileEx(Paths.Long(path), Paths.Long(aside), 0))
         {
-            int error = Marshal.GetLastWin32Error();
+            int error = Marshal.GetLastWin32Error(); Forget(path);
             return error == 2 || error == 3 ? null : Cleaner.InUse;
         }
-        if (Delete(aside, about)) return null;
-        // What could not go gets its name back, so that the next look at the disk finds it again
-        Native.MoveFileEx(Paths.Long(aside), Paths.Long(path), 0);
-        return new Words("일부 파일을 지우지 못했습니다", "Some files could not be deleted");
+        if (Delete(aside, about)) { Forget(path); return null; }
+        // What could not go gets its name back, so that the next look at the disk finds it again. If a program has made a new one meanwhile, the rest goes next time.
+        if (Native.MoveFileEx(Paths.Long(aside), Paths.Long(path), 0)) Forget(path);
+        return Some;
+    }
+    static readonly Words Some = new("일부 파일을 지우지 못했습니다", "Some files could not be deleted");
+
+    /// <summary>What was begun and not ended, one path in a line</summary>
+    public static string Notes => Paths.Support + @"\removing.txt";
+    static string[] Begun() { try { return File.Exists(Notes) ? File.ReadAllLines(Notes) : Array.Empty<string>(); } catch (IOException) { return Array.Empty<string>(); } }
+    static void Note(string path) { using var f = new FileStream(Notes, FileMode.Append); byte[] b = Encoding.UTF8.GetBytes(path + "\r\n"); f.Write(b, 0, b.Length); f.Flush(true); }
+    static void Forget(string path)
+    {
+        string[] all = Begun(), left = all.Where(p => p != path).ToArray();
+        if (left.Length < all.Length) try { if (left.Length == 0) File.Delete(Notes); else File.WriteAllLines(Notes, left); } catch (IOException) { }
+    }
+    static bool End(string aside) { uint about = Native.GetFileAttributes(Paths.Long(aside)); return about == Native.NoFile || Delete(aside, about); }
+    /// <summary>Ends what an earlier WinCrew began. The same rules decide again.</summary>
+    public static void Continue(DeleteRules rules)
+    {
+        foreach (string path in Begun().Distinct())
+            if (rules.Refusal(path) == null && Paths.Same(Native.RealPath(Paths.Up(path)) ?? "", Paths.Up(path)) && !End(path + Mark)) continue;
+            else Forget(path);
+    }
+
+    /// <summary>Does a program or a library in here run? Windows does not let those be opened for writing.</summary>
+    static bool Loaded(string path, uint about)
+    {
+        if ((about & Native.IsLink) != 0) return false;
+        if ((about & Native.IsFolder) != 0) return List(path).Any(x => Loaded(path + @"\" + x.Name, x.About));
+        if (!code.Contains(Path.GetExtension(path))) return false;
+        using var h = Native.CreateFile(Paths.Long(path), Native.WriteData, Native.ShareAll, IntPtr.Zero, Native.OpenExisting, Native.OpenLink, IntPtr.Zero);
+        return h.IsInvalid && Marshal.GetLastWin32Error() == 32;  // ERROR_SHARING_VIOLATION
+    }
+    static readonly HashSet<string> code = new(StringComparer.OrdinalIgnoreCase) { ".exe", ".dll", ".pyd", ".node", ".ocx", ".cpl", ".scr", ".com" };
+
+    /// <summary>The newest change of any file inside</summary>
+    public static DateTime Newest(string path)
+    {
+        long newest = 0;
+        void Look(string folder) { foreach (var x in List(folder)) if ((x.About & Native.IsFolder) == 0) newest = Math.Max(newest, x.Changed); else if ((x.About & Native.IsLink) == 0) Look(folder + @"\" + x.Name); }
+        Look(path); return DateTime.FromFileTimeUtc(Math.Max(0, newest));
     }
 
     static bool Delete(string path, uint about)
@@ -118,14 +161,15 @@ public static unsafe class Remover
         bool all = true;
         // Of a link only the link goes, never what it leads to (pnpm fills node_modules with them)
         if ((about & Native.IsLink) == 0)
-            foreach (var (name, a) in List(path)) all &= Delete(path + @"\" + name, a);
+            foreach (var (name, a, _) in List(path)) all &= Delete(path + @"\" + name, a);
         return (Native.RemoveDirectory(p) || Marshal.GetLastWin32Error() == 2) && all;
     }
 
-    static List<(string, uint)> List(string path)
+    static List<(string Name, uint About, long Changed)> List(string path)
     {
-        var all = new List<(string, uint)>();
-        using var h = Native.OpenFolder(path);
+        var all = new List<(string, uint, long)>();
+        // Opened as what it is: a folder that somebody has just swapped for a link leads nowhere
+        using var h = Native.OpenFolder(path, Native.ListFolder, Native.OpenLink);
         if (h.IsInvalid) return all;
         const int size = 64 * 1024;
         byte* buffer = (byte*)Marshal.AllocHGlobal(size);
@@ -135,7 +179,7 @@ public static unsafe class Remover
                 for (byte* e = buffer; ; e += *(uint*)e)
                 {
                     string name = new((char*)(e + 104), 0, *(int*)(e + 60) / 2);
-                    if (name != "." && name != "..") all.Add((name, *(uint*)(e + 56)));
+                    if (name != "." && name != "..") all.Add((name, *(uint*)(e + 56), *(long*)(e + 24)));
                     if (*(uint*)e == 0) break;
                 }
         }

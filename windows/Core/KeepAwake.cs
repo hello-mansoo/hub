@@ -58,7 +58,7 @@ public static class LidAwake
     /// <summary>null when it is on</summary>
     public static Words? TurnOn(DateTime? until, string self, int? pid = null)
     {
-        Restore();
+        if (!Restore()) return new Words("지난 설정을 아직 되돌리지 못했습니다", "The setting from last time is not back yet");
         if (Native.ActiveScheme() is not { } scheme) return new Words("윈도우의 전원 설정을 읽지 못했습니다", "The power settings of Windows cannot be read");
         using var owner = Process.GetProcessById(pid ?? (int)Native.GetCurrentProcessId());
         var r = new Record { Scheme = scheme, Pid = owner.Id, Started = owner.StartTime.ToFileTimeUtc(), Until = until };
@@ -72,23 +72,28 @@ public static class LidAwake
         Native.PowerSetActiveScheme(IntPtr.Zero, ref scheme);
         if (!ok || LidAction(true) is not (null or 0) || LidAction(false) is not (null or 0)) { Restore(); return new Words("윈도우가 설정을 바꾸지 못하게 합니다. 회사에서 관리하는 PC면 그럴 수 있습니다", "Windows does not let the setting change. A PC managed by a company may do that"); }
         Ask(true);
-        Process.Start(new ProcessStartInfo(self, $"--guard {r.Pid}") { UseShellExecute = false, CreateNoWindow = true })?.Dispose();
-        return null;
+        // Nobody would put it back after a crash without the second WinCrew, so without it there is no staying awake
+        try { Process.Start(new ProcessStartInfo(self, $"--guard {r.Pid}") { UseShellExecute = false, CreateNoWindow = true })!.Dispose(); return null; }
+        catch (Exception x) { Restore(); return new Words(x.Message); }
     }
 
     public static void Change(DateTime? until) { if (Current is { } r) { r.Until = until; Json.Write(File, r); } }
 
     /// <summary>Everything back as it was. What somebody changed in the meantime stays as they left it.</summary>
-    public static void Restore()
+    /// <returns>false when Windows refused. What was there stays written down then, for the next try.</returns>
+    public static bool Restore()
     {
         if (request != IntPtr.Zero) Ask(false);
+        bool all = true;
         if (Current is { } r)
         {
-            foreach (var v in r.Values) if (Native.ReadPower(r.Scheme, v.Group, v.Setting, v.Plugged) == 0) Native.WritePower(r.Scheme, v.Group, v.Setting, v.Plugged, v.Was);
+            foreach (var v in r.Values) if (Native.ReadPower(r.Scheme, v.Group, v.Setting, v.Plugged) == 0) all &= Native.WritePower(r.Scheme, v.Group, v.Setting, v.Plugged, v.Was);
             if (Native.ActiveScheme() == r.Scheme) { var s = r.Scheme; Native.PowerSetActiveScheme(IntPtr.Zero, ref s); }
         }
+        if (!all) return false;
         try { System.IO.File.Delete(File); } catch (Exception) { }
         Startup.OnceAtLogin(null);
+        return true;
     }
 
     /// <summary>A record whose WinCrew is gone</summary>

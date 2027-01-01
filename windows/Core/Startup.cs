@@ -145,7 +145,7 @@ public static class Startup
             using var hive = Hive(true); using var k = hive.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + s.Id, false); using var ours = hive.CreateSubKey(Ours);
             int now = (int)k!.GetValue("Start");
             if (on) { Configure(s.Id, ours.GetValue(s.Id) is int was ? was : 2); ours.DeleteValue(s.Id, false); }
-            else if (now != 4) { ours.SetValue(s.Id, now, RegistryValueKind.DWord); Configure(s.Id, 4); }
+            else if (now != 4) { ours.SetValue(s.Id, now == 2 && k.GetValue("DelayedAutostart") is 1 ? Delayed : now, RegistryValueKind.DWord); Configure(s.Id, 4); }
         }
         else if (s.Kind == StarterKind.Task)
         {
@@ -161,10 +161,11 @@ public static class Startup
             ok.SetValue(s.Id, value, RegistryValueKind.Binary);
         }
     }
-    /// <summary>Through the service manager, which then knows it at once. 2 automatic, 3 when asked, 4 never.</summary>
+    /// <summary>Through the service manager, which then knows it at once. 2 automatic, 3 when asked, 4 never, 12 automatic but a little later.</summary>
+    const int Delayed = 12;
     static void Configure(string service, int start)
     {
-        var r = Run.Program(Paths.Windows + @"\System32\sc.exe", new[] { "config", service, "start=", start == 2 ? "auto" : start == 3 ? "demand" : "disabled" }, 20);
+        var r = Run.Program(Paths.Windows + @"\System32\sc.exe", new[] { "config", service, "start=", start == Delayed ? "delayed-auto" : start == 2 ? "auto" : start == 3 ? "demand" : "disabled" }, 20);
         if (!r.Ok) throw new InvalidOperationException((r.Out + r.Err).Trim());
     }
 
@@ -229,7 +230,19 @@ public static class Switch
 {
     public static bool IsAdmin { get { using var me = WindowsIdentity.GetCurrent(); return new WindowsPrincipal(me).IsInRole(WindowsBuiltInRole.Administrator); } }
 
-    public static Order OrderFor(ProgramUse u, bool on, int minutes = 0) => new() { On = on, Minutes = minutes, Name = u.Id, Starters = u.Starters.ToList(), Files = u.Files.ToList() };
+    /// <summary>Off: what is on. On: what WinCrew turned off, so that what the person had turned off before stays off.</summary>
+    public static Order OrderFor(ProgramUse u, bool on, int minutes = 0)
+    {
+        var ours = u.Starters.Where(TurnedOff).ToList();
+        return new() { On = on, Minutes = minutes, Name = u.Id, Starters = on ? ours.Count > 0 ? ours : u.Starters.ToList() : u.Starters.Where(s => s.On || s.Kind == StarterKind.Service).ToList(), Files = u.Files.ToList() };
+    }
+    public const string Memory = @"Software\WinCrew";
+    static bool TurnedOff(Starter s) { using var k = Registry.CurrentUser.OpenSubKey(Memory + @"\TurnedOff"); return k?.GetValue($"{s.Kind} {s.Id}") != null; }
+    static void Remember(IEnumerable<Starter> all, Order o)
+    {
+        using var k = Registry.CurrentUser.CreateSubKey(Memory + @"\TurnedOff");
+        foreach (var s in all) if (!o.On) k.SetValue($"{s.Kind} {s.Id}", 1); else if (o.Minutes == 0) k.DeleteValue($"{s.Kind} {s.Id}", false);
+    }
 
     /// <summary>Carries out an order, with the question of Windows (UAC) when it is needed. Blocks. null when all went well.</summary>
     /// <param name="self">WinCrew's own program file</param>
@@ -241,7 +254,7 @@ public static class Switch
         foreach (var s in o.Starters)
         {
             if (Startup.NeedsAdmin(s) && !admin) { left.Starters.Add(s); continue; }
-            try { if (s.Kind == StarterKind.Service) Service(s, o); else Startup.Set(s, o.On && o.Minutes == 0); }
+            try { if (s.Kind == StarterKind.Service) Service(s, o); else Startup.Set(s, o.On && o.Minutes == 0); Remember(new[] { s }, o); }
             catch (UnauthorizedAccessException) when (!admin) { left.Starters.Add(s); }
             catch (Exception x) { trouble = new Words(x.Message); }
         }
@@ -255,6 +268,7 @@ public static class Switch
             if (!o.On) left.Files = o.Files;
             var r = Elevate(left, self);
             if (r != null) return r;
+            Remember(left.Starters, o);
         }
         // Run once as the person, not as administrator
         if (o.On && !admin) foreach (var s in o.Starters.Where(s => s.Kind != StarterKind.Service).Take(1)) try { Startup.Launch(s); } catch (Exception x) { trouble = new Words(x.Message); }
@@ -266,8 +280,8 @@ public static class Switch
     public static Words? Only(Starter s, bool on, string self)
     {
         var o = new Order { On = on, Name = s.Id, Starters = { s }, Later = true };
-        if (!IsAdmin) return Elevate(o, self);
-        Startup.Set(s, on); return null;
+        if (!IsAdmin) { if (Elevate(o, self) is { } no) return no; } else Startup.Set(s, on);
+        Remember(o.Starters, o); return null;
     }
     public static readonly Words StillHere = new("스스로를 지키는 프로그램이라 지금은 남아 있습니다. 다시 시동하면 꺼져 있습니다", "It protects itself, so it stays for now. It is off after a restart");
     public static readonly Words Cancelled = new("취소했습니다", "Cancelled");
@@ -277,9 +291,8 @@ public static class Switch
         if (o.Later) { Startup.Set(s, o.On); return; }
         if (!o.On) { Startup.Set(s, false); Startup.StopService(s.Id); return; }
         Startup.Set(s, true);
-        Startup.StartService(s.Id);
-        // For a visit it is marked off again at once: a restart in between leaves it off too
-        if (o.Minutes > 0) Startup.Set(s, false);
+        // For a visit it is marked off again at once, even if it did not start: a restart in between leaves it off too
+        try { Startup.StartService(s.Id); } finally { if (o.Minutes > 0) Startup.Set(s, false); }
     }
 
     static Words? Elevate(Order o, string self)
@@ -310,6 +323,9 @@ public static class Switch
         if (!IsAdmin || Json.Parse<Order>(Encoding.UTF8.GetString(Convert.FromBase64String(text))) is not { } asked) return 2;
         var here = Startup.Read();
         var o = new Order { On = asked.On, Minutes = Math.Min(asked.Minutes, 24 * 60), Name = asked.Name, Later = asked.Later, Starters = asked.Starters.Select(a => here.FirstOrDefault(s => s.Kind == a.Kind && s.Id == a.Id)!).Where(s => s != null && !Known.Guarded(s.Program)).ToList(), Files = asked.Files.Where(f => !Known.Guarded(f)).ToList() };
+        // Only files of one program: beside what starts it, or all in one folder of their own
+        string folder = Paths.Up(o.Starters.Select(s => s.Program).Concat(o.Starters.Count == 0 ? o.Files.OrderBy(f => f.Length) : Enumerable.Empty<string>()).FirstOrDefault() ?? "");
+        o.Files = folder.Split('\\').Length < 3 ? new() : o.Files.Where(f => Paths.Below(f, folder)).ToList();
         if (o.Starters.Count < asked.Starters.Count) return 3;
         // A helper of an earlier visit to the same program must not turn off what is asked for now
         using (var end = new EventWaitHandle(false, EventResetMode.ManualReset, Event("End", o.Name))) { end.Set(); Thread.Sleep(200); end.Reset(); }

@@ -107,7 +107,7 @@ public static class Pages
             string end = m.Until is { } at ? T($"{Format.Clock(at)}까지", $"until {Format.Clock(at)}") : T("끌 때까지", "until you turn it off");
             note = m.Power.HasBattery ? T($"켜짐 · {end} · 배터리 {m.Prefs.Floor}%가 되면 꺼집니다", $"On · {end} · stops at {m.Prefs.Floor}% battery") : T($"켜짐 · {end}", $"On · {end}");
         }
-        return Column(0, UI.Row(name, note, lid ? "\uE7F8" : "\uE770", UI.Switch(m.LidOn, name, m.SetLid, m.AwakeBusy)), Rule(),
+        return Column(0, UI.Row(name, note, lid ? "\uE7F8" : "\uE770", UI.Switch(m.LidOn, name, v => m.SetLid(v), m.AwakeBusy)), Rule(),
             UI.Row(screen, lid ? T("위 설정과 따로 켭니다. 덮개를 덮으면 효과가 없습니다", "Works on its own. No effect once the lid is closed") : T("위 설정과 따로 켭니다", "Works on its own"), "\uE706", UI.Switch(m.ScreenOn, screen, m.SetScreen)));
     }
 

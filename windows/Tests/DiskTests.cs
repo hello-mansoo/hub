@@ -53,6 +53,55 @@ public class WalkerTests
     }
 }
 
+public class RemoverTests
+{
+    const string Left = ".wincrew-removing";
+    [Fact] public void WhatAnEarlierWinCrewBeganIsEnded()
+    {
+        using var h = new FakeHome(); string a = h[@"AppData\Local\Temp\one"], b = h[@"AppData\Local\Temp\two"], private_ = h[@"Documents\mine"];
+        h.Put(@"AppData\Local\Temp\one" + Left + @"\x"); h.Put(@"AppData\Local\Temp\two" + Left + @"\x"); h.Put(@"AppData\Local\Temp\two\new"); h.Put(@"Documents\mine" + Left + @"\x");
+        // Without a note: the next delete of the same folder takes the rest along
+        Assert.Null(Remover.Remove(b)); Assert.False(Directory.Exists(b) || Directory.Exists(b + Left));
+        File.WriteAllLines(Remover.Notes, new[] { a, private_ }); Remover.Continue(h.Rules);
+        Assert.False(Directory.Exists(a + Left)); Assert.True(Directory.Exists(private_ + Left), "the rules decide again"); Assert.False(File.Exists(Remover.Notes));
+    }
+    [Fact] public void AFolderWithAProgramThatRunsStaysWhole()
+    {
+        using var h = new FakeHome(); h.Put(@"tool\data.txt"); h.Put(@"tool\bin\other.dll"); File.Copy(Ping, h[@"tool\bin\tool.exe"]);
+        using (var p = Process.Start(new ProcessStartInfo(h[@"tool\bin\tool.exe"], "-n 60 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Paths.Windows })!)
+        {
+            Assert.NotNull(Remover.Remove(h["tool"])); Assert.True(File.Exists(h[@"tool\data.txt"]) && File.Exists(h[@"tool\bin\other.dll"])); Assert.False(File.Exists(Remover.Notes));
+            p.Kill(); p.WaitForExit();
+        }
+        Until(() => Remover.Remove(h["tool"]) == null, 5, "it goes once the program has ended"); Assert.False(Directory.Exists(h["tool"]));
+    }
+    [Fact] public void ALibraryThatAProgramElsewhereUsesKeepsItsFolder()
+    {
+        using var h = new FakeHome(); h.Put(@"unpacked\data.txt"); File.Copy(Paths.Windows + @"\System32\version.dll", h[@"unpacked\lib.dll"]);
+        IntPtr lib = LoadLibrary(h[@"unpacked\lib.dll"]); Assert.NotEqual(IntPtr.Zero, lib);
+        try { Assert.NotNull(Remover.Remove(h["unpacked"])); Assert.True(File.Exists(h[@"unpacked\data.txt"])); } finally { FreeLibrary(lib); }
+        Assert.Null(Remover.Remove(h["unpacked"]));
+    }
+    [System.Runtime.InteropServices.DllImport("kernel32", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern IntPtr LoadLibrary(string path);
+    [System.Runtime.InteropServices.DllImport("kernel32")] static extern bool FreeLibrary(IntPtr h);
+
+    [Fact] public void ATemporaryFolderThatChangedDeepInsideStays()
+    {
+        using var h = new FakeHome(); string path = h[@"AppData\Local\Temp\job"]; h.Put(@"AppData\Local\Temp\job\a\b\notes.txt"); h.Age(@"AppData\Local\Temp\job", 20);
+        CleanResult Go() => h.Cleaner().Clean(new[] { new DiskItem { Id = "temp", Tier = Tier.Safe, Act = Act.Remove, Paths = { path } } }).Results.Single();
+        // Edited in place: the folders above keep their dates
+        File.WriteAllText(path + @"\a\b\notes.txt", "new"); foreach (string d in new[] { path + @"\a\b", path + @"\a", path }) Directory.SetLastWriteTimeUtc(d, DateTime.UtcNow.AddDays(-20));
+        Assert.False(Go().Ok); Assert.True(Directory.Exists(path));
+        h.Age(@"AppData\Local\Temp\job", 20); Assert.True(Go().Ok); Assert.False(Directory.Exists(path));
+    }
+    [Fact] public void NothingIsDeletedWhileWindowsDoesNotSayWhatIsOpen()
+    {
+        using var h = new FakeHome(); h.Put(@"AppData\Local\npm-cache\_cacache\x");
+        var s = new Cleaner(h.Rules, () => null, around: h.Around).Clean(new[] { new DiskItem { Id = "npm", Tier = Tier.Safe, Act = Act.Remove, Paths = { h[@"AppData\Local\npm-cache\_cacache"] } } });
+        Assert.False(s.Results.Single().Ok); Assert.True(File.Exists(h[@"AppData\Local\npm-cache\_cacache\x"]));
+    }
+}
+
 public class RulesTests
 {
     [Fact] public void OnlyKnownPlacesMayBeDeleted()
@@ -62,6 +111,7 @@ public class RulesTests
             @"AppData\Local\Temp\abc", @"AppData\Local\slack-updater", @"AppData\Local\ms-playwright\chromium-1100", @"AppData\Local\npm-cache\_cacache", @".gradle\caches", @"work\shop\node_modules", @"work\shop\.next", @"AppData\Local\JetBrains\IntelliJIdea2026.2\caches" })
             Assert.True(r.Refusal(@"C:\Users\me\" + ok) == null, ok);
         foreach (string no in new[] { @"C:\Users\me", @"C:\Users\me\AppData", @"C:\Users\me\AppData\Local", @"C:\Users\me\AppData\Local\Temp", @"C:\Users\me\AppData\Local\Google\Chrome\User Data", @"C:\Users\me\AppData\Local\Google\Chrome\User Data\Default", @"C:\Users\me\AppData\Local\Google\Chrome\User Data\Default\Login Data",
+            @"C:\Users\me\AppData\Local\ms-playwright\mcp-chrome-1a2b3c4", @"C:\Users\me\AppData\Local\ms-playwright\mcp-chrome-1234567", @"C:\Users\me\AppData\Local\ms-playwright",
             @"C:\Users\me\AppData\Roaming\Slack", @"C:\Users\me\AppData\Roaming\Slack\storage", @"C:\Users\me\AppData\Local\Something", @"C:\Users\me\AppData\Roaming\npm\node_modules", @"C:\Users\me\.vscode\extensions\x\node_modules", @"C:\Users\me\node_modules",
             @"C:\Users\me\AppData\Local\JetBrains\IntelliJIdea2026.2\LocalHistory", @"C:\Users\me\Documents\thesis.docx", @"C:\Windows\Temp\x", @"C:\Users\you\AppData\Local\Temp\x", @"C:\Program Files\x\node_modules" })
             Assert.True(r.Refusal(no) != null, no);
@@ -99,6 +149,7 @@ public class CatalogTests
         h.Put(@"AppData\Roaming\Slack\Cache\f", 60_000_000); h.Put(@"AppData\Roaming\Slack\storage\f", 60_000_000);
         h.Put(@"AppData\Local\figma-updater\pending\setup.exe", 60_000_000);
         foreach (int n in new[] { 900, 1000, 1100 }) h.Put($@"AppData\Local\ms-playwright\chromium-{n}\chrome.exe", 15_000_000);
+        foreach (string n in new[] { "1111111", "2222222" }) h.Put($@"AppData\Local\ms-playwright\mcp-chrome-{n}\Cookies", 15_000_000);  // signed in there
         h.Put(@"AppData\Local\Temp\old\f", 30_000_000); h.Age(@"AppData\Local\Temp\old", 20); h.Put(@"AppData\Local\Temp\new\f", 30_000_000);
         h.Put(@"AppData\Local\Temp\unpacked\f", 30_000_000, daysAgo: 900);  // what an installer unpacked just now carries old dates
         h.Put(@"AppData\Local\npm-cache\_cacache\f", 30_000_000);
