@@ -19,6 +19,17 @@ import Testing
         }
     }
 
+    /// Threads that share one deep folder must find the same as one thread alone, every time
+    @Test func manyThreadsFindTheSameAsOne() {
+        let h = FakeHome(), deep = "a/b/c/d/e/f/g/h/i/j"
+        for i in 0..<160 { h.file("\(deep)/p\(i % 40)/q\(i)/f", kb: i % 9 + 1) }
+        for i in 0..<30 { h.file("\(deep)/app/node_modules/m\(i)/node_modules/n/f", kb: 3) }
+        func walk(_ threads: Int) -> TreeWalker.Output { TreeWalker(roots: [h.home], interest: [h.home + "/" + deep, h.home + "/\(deep)/p3"], threads: threads).run() }
+        let one = walk(1)
+        #expect(one.generated.count == 1 && one.sizes[h.home + "/\(deep)/p3"] != nil)
+        for _ in 0..<25 { let many = walk(6); #expect(many.sizes == one.sizes && many.generated == one.generated) }
+    }
+
     @Test func namesTheOutermostGeneratedFolderOnly() {
         let h = FakeHome()
         h.file("p/q/r/s/app/node_modules/x/node_modules/y/i.js", kb: 8)

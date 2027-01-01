@@ -21,7 +21,8 @@ public enum Action: Codable, Equatable {
 
 /// One of several things inside an item, such as one project. A person can leave it out of the delete.
 public struct Piece: Codable, Identifiable, Equatable {
-    public var id: String { paths.first ?? name }
+    /// Where it is, not what is in it now: a person's choice to keep it must survive when a part of it is gone
+    public var id: String { place + "/" + name }
     public var name: String
     /// The folder it is in
     public var place: String

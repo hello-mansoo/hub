@@ -138,6 +138,12 @@ import Testing
         #expect(less.action == .remove([h.home + "/study/shop/node_modules"]) && less.bytes == item.pieces[1].bytes)
         #expect(Cleaner(rules: DeleteRules(home: h.home, scratch: h.home + "/tmp-claude"), running: { [] }, busyPaths: { [] }, log: nil).clean([less]).results[0].ok)
         #expect(h.exists("web/node_modules/a") && h.exists("web/.next/a") && !h.exists("study/shop/node_modules"))
+        // A project left out stays left out when a part of it is gone
+        let kept: Set = [item.pieces[0].id]
+        try FileManager.default.removeItem(atPath: h.home + "/web/.next")
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -90 * 86400)], ofItemAtPath: h.home + "/web/package.json")
+        let again = try #require(Catalog.items(h.walk(), h.around()).first { $0.id == "idle-modules" })
+        #expect(again.pieces.count == 1 && again.without(kept) == nil)
     }
 
     /// An app's downloaded updates are known; the rest of an unknown app's cache is for a person to decide

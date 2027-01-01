@@ -42,6 +42,14 @@ public final class TreeWalker {
             self.path = path; self.parent = parent; self.depth = depth; self.insideGenerated = insideGenerated
         }
     }
+    /// A folder on the way down inside one thread. It becomes a `Node` only when other threads take over a part of it.
+    private final class Step {
+        let path: String, up: Step?, top: Node, depth: Int, insideGenerated: Bool
+        var node: Node?
+        init(_ path: String, _ up: Step?, _ top: Node, _ depth: Int, _ insideGenerated: Bool) {
+            self.path = path; self.up = up; self.top = top; self.depth = depth; self.insideGenerated = insideGenerated
+        }
+    }
     private struct Local {
         var sizes: [String: Totals] = [:]
         var generated: [String: Totals] = [:]
@@ -53,6 +61,7 @@ public final class TreeWalker {
     private let lock = NSCondition()
     private var queue: [Node] = []
     private var open = 0
+    private var waiting = 0
     private var out = Output()
     private var linked = Set<UInt64>()
     private var walked: Int64 = 0
@@ -93,16 +102,14 @@ public final class TreeWalker {
         defer { buffer.deallocate() }
         while true {
             lock.lock()
-            while queue.isEmpty && open > 0 && !stopped { lock.wait() }
+            while queue.isEmpty && open > 0 && !stopped { waiting += 1; lock.wait(); waiting -= 1 }
             guard !stopped, let node = queue.popLast() else { lock.broadcast(); lock.unlock(); return }
-            let hungry = queue.count < threads
             lock.unlock()
 
             var local = Local()
             var (totals, folders) = list(node.path, buffer, size, &local)
-            // A piece of work is one folder near the top. Further in, a thread takes everything below at once, unless others
-            // would run out of work: otherwise the last deep folder keeps one thread busy while five wait.
-            let split = node.depth < splitDepth + 3 || (hungry && node.depth < 24)
+            // A piece of work is one folder near the top. Further in, a thread takes everything below by itself.
+            let split = node.depth < splitDepth + 3
             var children: [Node] = []
             for name in folders {
                 let path = node.path == "/" ? "/" + name : node.path + "/" + name
@@ -111,25 +118,46 @@ public final class TreeWalker {
                 if split {
                     children.append(Node(path, node, node.depth + 1, node.insideGenerated || made))
                 } else {
-                    totals.add(descend(path, buffer, size, node.insideGenerated || made, &local, made && !node.insideGenerated))
+                    totals.add(descend(Step(path, nil, node, node.depth + 1, node.insideGenerated || made), buffer, size, &local, made && !node.insideGenerated))
                 }
             }
             finish(node, totals, children, local)
         }
     }
 
-    private func descend(_ path: String, _ buffer: UnsafeMutableRawPointer, _ size: Int, _ insideGenerated: Bool, _ local: inout Local, _ isGeneratedTop: Bool) -> Totals {
+    /// Everything below one folder. Returns what the caller has to add: nothing once the folder was shared, `finish` adds it then.
+    private func descend(_ step: Step, _ buffer: UnsafeMutableRawPointer, _ size: Int, _ local: inout Local, _ isGeneratedTop: Bool) -> Totals {
         if stopped { return Totals() }
-        var (totals, folders) = list(path, buffer, size, &local)
-        for name in folders {
-            let child = path + "/" + name
-            if skip.contains(child) { continue }
+        var (totals, folders) = list(step.path, buffer, size, &local)
+        folders.removeAll { skip.contains(step.path + "/" + $0) }
+        while let name = folders.popLast() {
+            // Other threads have nothing to do: they get the folders that are left here.
+            // Otherwise the last deep folder keeps one thread busy for minutes while five wait.
+            if share(step, folders + [name]) { break }
             let made = Self.generatedNames.contains(name)
-            totals.add(descend(child, buffer, size, insideGenerated || made, &local, made && !insideGenerated))
+            totals.add(descend(Step(step.path + "/" + name, step, step.top, step.depth + 1, step.insideGenerated || made), buffer, size, &local, made && !step.insideGenerated))
         }
-        if isGeneratedTop { local.generated[path] = totals }
-        if interest.contains(path) { local.sizes[path] = totals }
+        if let node = step.node { finish(node, totals, [], Local()); return Totals() }
+        if isGeneratedTop { local.generated[step.path] = totals }
+        if interest.contains(step.path) { local.sizes[step.path] = totals }
         return totals
+    }
+
+    private func share(_ step: Step, _ names: [String]) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard waiting > 0, queue.isEmpty, !stopped else { return false }
+        /// The folder and the ones above it wait for the shared part before their sums are complete
+        func node(_ s: Step) -> Node {
+            if let n = s.node { return n }
+            let up = s.up.map(node) ?? s.top, n = Node(s.path, up, s.depth, s.insideGenerated)
+            up.pending += 1; open += 1; s.node = n
+            return n
+        }
+        let parent = node(step)
+        parent.pending += names.count; open += names.count
+        queue += names.map { Node(step.path + "/" + $0, parent, step.depth + 1, step.insideGenerated || Self.generatedNames.contains($0)) }
+        lock.broadcast()
+        return true
     }
 
     private func finish(_ node: Node, _ totals: Totals, _ children: [Node], _ local: Local) {

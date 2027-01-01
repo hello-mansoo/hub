@@ -88,7 +88,7 @@ public enum Catalog {
         for cache in children(caches) {
             let name = (cache as NSString).lastPathComponent
             if named.contains(name) || name.hasPrefix("com.apple.") { continue }
-            let id = name.replacingOccurrences(of: ".ShipIt", with: "").replacingOccurrences(of: "-updater", with: ""), title = s.appName(id) ?? id
+            let id = name.replacingOccurrences(of: ".ShipIt", with: "").replacingOccurrences(of: "-updater", with: ""), title = s.appName(id) ?? id.split(separator: ".").last.map(String.init) ?? id
             let close = id.contains(".") ? [id] : owner(id, s)
             let sparkle = cache + "/" + CacheRule.sparkle, updates = CacheRule.onlyUpdates(name) ? cache : sparkle
             add("update:" + name, Words("\(title) 업데이트 파일", "\(title) updates"), Words("앱이 스스로 업데이트하려고 내려받은 설치 파일. 앱에 저장한 내용은 들어 있지 않습니다", "New versions the app downloaded to update itself. Nothing you saved in the app"),
