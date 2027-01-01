@@ -100,8 +100,19 @@ import MacCrewCore
             }.value
             let item = DiskItem(id: "cost", tier: .safe, title: Words("cost"), why: Words(""), bytes: 4_096_000, places: [modules], action: .remove([modules]))
             if m.report == nil { m.report = DiskReport(at: Date(), seconds: 0, total: Volume.now().total, free: Volume.now().free, items: [], parts: [], denied: 0) }
-            m.report!.items.append(item); m.outcome = nil
-            await test("pressing Delete, and the 3 s after it", 1) { _ in m.clean([item]); let s = Date(); while m.outcome == nil, Date().timeIntervalSince(s) < 60 { await rest(0.02) }; await rest(3) }
+            m.report!.items.append(item)
+            for again in 0..<3 {
+                m.outcome = nil
+                await test("pressing Delete, and the 3 s after it", 1) { _ in m.clean([item]); let s = Date(); while m.outcome == nil, Date().timeIntervalSince(s) < 60 { await rest(0.02) }; await rest(3) }
+                guard let r = m.outcome?.results.first, !r.ok else { break }
+                // Something in use is left alone, and a person presses again a little later. Anything else is a fault.
+                let held = await Task.detached { Shell.run("/usr/sbin/lsof", ["-nP", "-w", "-u", "\(getuid())", "-a", "-d", "cwd,txt", "-Fcn"], timeout: 30).out }.value
+                var who = "", holders = Set<String>()
+                for l in held.split(separator: "\n") { if l.hasPrefix("c") { who = String(l.dropFirst()) } else if l.hasPrefix("n" + project) { holders.insert(who) } }
+                print("    not deleted: \(r.message.en). Held by: \(holders.sorted().joined(separator: ", "))")
+                if again == 2 || !r.message.en.hasPrefix("In use") { break }
+                await rest(5)
+            }
             if fm.fileExists(atPath: modules) || m.outcome?.results.first?.ok != true || m.report!.items.contains(where: { $0.id == "cost" }) { say("what was deleted is gone and no longer in the list", false) }
             if m.progress != nil { say("the whole disk is not measured again after a delete", false) }
             try? fm.removeItem(atPath: project)

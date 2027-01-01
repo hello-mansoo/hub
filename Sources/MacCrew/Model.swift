@@ -244,7 +244,7 @@ struct BarApp: Identifiable, Equatable {
         cleaning = items[0].title
         Task {
             let summary = await Task.detached(priority: .utility) {
-                Cleaner(running: { Set(AppWatch.running().map(\.id)) }).clean(items) { item in Task { @MainActor in self.cleaning = item.title; self.cleanStep = (items.firstIndex { $0.id == item.id } ?? 0) + 1 } }
+                Cleaner(running: { Set(AppWatch.running().map(\.id)) }).clean(items) { item in Task { @MainActor in guard self.cleaning != nil else { return }; self.cleaning = item.title; self.cleanStep = (items.firstIndex { $0.id == item.id } ?? 0) + 1 } }
             }.value
             let (gone, trash) = await Task.detached(priority: .utility) { (Gone.look(items, summary), items.contains { if case .trash = $0.action { true } else { false } } ? Catalog.trash() : nil) }.value
             cleaning = nil
