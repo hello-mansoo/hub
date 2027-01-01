@@ -117,7 +117,7 @@ struct PieceRow: View {
             if item.tier != .keep { Tick(on: on, name: piece.name, enabled: !model.blocked(item)) { model.toggle(piece, of: item) } }
             VStack(alignment: .leading, spacing: 1) {
                 Text(piece.name).font(UI.captionBold).foregroundStyle(UI.text)
-                Text(piece.place + (piece.changed.map { " · " + t("마지막 작업 ", "last worked on ") + agoText($0) } ?? "")).font(UI.caption).foregroundStyle(UI.muted)
+                Text(piece.place + (piece.changed.map { " · " + t("마지막 작업 ", "used ") + agoText($0) } ?? "")).font(UI.caption).foregroundStyle(UI.muted)
             }.lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
             Text(sizeText(piece.bytes)).font(UI.captionBold).monospacedDigit().foregroundStyle(UI.text)
             Button { model.reveal(piece.paths) } label: { Image(systemName: "folder").font(.system(size: 12)).foregroundStyle(UI.muted).frame(width: 27, height: 24).contentShape(Rectangle()) }
@@ -211,12 +211,14 @@ struct AccessNote: View {
 
 struct ScanLine: View {
     @EnvironmentObject var model: Model
+    /// In the panel only the time fits beside the button
+    var short = false
     var body: some View {
         HStack(spacing: 8) {
             if let p = model.progress {
                 ProgressView(value: p).tint(UI.accent).frame(width: 90); Text(t("재는 중 \(Int(p * 100))%", "Measuring \(Int(p * 100))%"))
             } else {
-                if let r = model.report { Text(t("\(agoText(r.at)) 쟀습니다", "Measured \(agoText(r.at))")) }
+                if let r = model.report { let ago = agoText(r.at); Text(t("\(ago) 쟀습니다", short ? ago.prefix(1).uppercased() + ago.dropFirst() : "Measured \(ago)")).lineLimit(1).fixedSize() }
                 Button { model.scan() } label: { Label(t("다시 재기", "Measure again"), systemImage: "arrow.clockwise") }.buttonStyle(QuietButton())
             }
         }.font(UI.caption).foregroundStyle(UI.muted).monospacedDigit()

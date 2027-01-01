@@ -101,7 +101,7 @@ public static class DiskViews
     static FrameworkElement PieceRow(Model m, DiskItem i, Piece p)
     {
         bool blocked = m.Blocked(i);
-        var words = Column(0, Text(p.Name, Caption, true, "text", false), Text(p.Place + (p.Changed is { } d ? " · " + T("마지막 작업 ", "last worked on ") + Format.Ago(d) : ""), Caption, false, "muted", false));
+        var words = Column(0, Text(p.Name, Caption, true, "text", false), Text(p.Place + (p.Changed is { } d ? " · " + T("마지막 작업 ", "used ") + Format.Ago(d) : ""), Caption, false, "muted", false));
         UIElement main = i.Tier == Tier.Keep ? words : new DockPanel { Children = { Middle(Tick(m.IsOn(p, i) && !blocked, p.Name, () => m.Toggle(p, i), !blocked)), words.Pad(10) } };
         return Sides(8, main, Text(Format.Size(p.Bytes), Caption, true, "text", false), IconButton("\uE8B7", T("탐색기에서 보기", "Show in File Explorer"), () => m.Reveal(p.Paths), 12)).Pad(11, 4, 11, 4);
     }

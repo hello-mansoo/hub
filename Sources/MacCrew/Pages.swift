@@ -381,7 +381,7 @@ struct PopoverView: View {
                 ScrollView { ItemList(items: safe).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tall = $0 } }
                     .scrollBounceBehavior(.basedOnSize).frame(height: min(height, most))
                 if !safe.isEmpty || model.cleaning != nil || model.outcome != nil { CleanBar(items: model.chosenSafe, open: openWindow) }
-                HStack { LargeFilesLink(open: openWindow); Spacer(); ScanLine() }
+                HStack { LargeFilesLink(open: openWindow); Spacer(); ScanLine(short: true) }
             } else if model.progress != nil { HStack { Spacer(); ScanLine(); Spacer() }.padding(.vertical, 20) }
             BankNote(open: openWindow)
             VStack(spacing: 0) { AwakeSwitches() }.padding(.horizontal, 12).background(UI.surface, in: RoundedRectangle(cornerRadius: 12)).overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(UI.border))
