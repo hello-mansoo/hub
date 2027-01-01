@@ -63,7 +63,8 @@ public static class Cost
         async Task Case(string name, int times, Func<int, Task> act, double share = double.MaxValue)
         {
             await Idle(); watch.Again(); var a = Now(); var w = Stopwatch.StartNew();
-            for (int i = 0; i < times; i++) await act(i);
+            // The screen gets its turn after each one. Without that a thousand in a row count as one long pause, or, when the clock of the watch comes too late, as none.
+            for (int i = 0; i < times; i++) { await act(i); await Dispatcher.Yield(DispatcherPriority.Background); }
             await Idle(); double took = w.Elapsed.TotalMilliseconds; var b = Now(); double cpu = b.Cpu - a.Cpu;
             Say($"{name,-46} ×{times,-5} each {took / times,7:0.0} ms, processor {cpu / times,7:0.0} ms | longest pause of the screen {watch.Pause,4:0} ms, of the disk for others {watch.Disk,4:0} ms | disk {(b.Disk - a.Disk) >> 20} MB", (watch.Pause < most || watch.Disk > 200) && cpu / took < share);
         }
