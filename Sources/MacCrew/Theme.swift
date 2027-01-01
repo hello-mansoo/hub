@@ -85,12 +85,14 @@ struct Switch: View {
 struct Tick: View {
     let on: Bool, name: String
     var enabled = true
+    /// Only a part of it is on
+    var some = false
     let change: () -> Void
     var body: some View {
         Button(action: change) {
             RoundedRectangle(cornerRadius: 6).fill(on ? UI.accent : UI.surface).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(on ? UI.accent : UI.borderStrong, lineWidth: 1.5))
-                .overlay { if on { Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)).foregroundStyle(UI.onAccent) } }.frame(width: 19, height: 19).contentShape(Rectangle().inset(by: -6))
-        }.buttonStyle(.plain).disabled(!enabled).opacity(enabled ? 1 : 0.35).accessibilityLabel(name).accessibilityAddTraits(.isToggle).accessibilityValue(on ? "1" : "0")
+                .overlay { if on { Image(systemName: some ? "minus" : "checkmark").font(.system(size: 10, weight: .bold)).foregroundStyle(UI.onAccent) } }.frame(width: 19, height: 19).contentShape(Rectangle().inset(by: -6))
+        }.buttonStyle(.plain).disabled(!enabled).opacity(enabled ? 1 : 0.35).accessibilityLabel(name).accessibilityAddTraits(.isToggle).accessibilityValue(on ? (some ? "2" : "1") : "0")
     }
 }
 
@@ -132,6 +134,7 @@ struct Segments<Value: Hashable>: View {
 
 /// The disk as one bar: what may go (blue), large files to look at (pale blue), the rest in use (grey), free (empty)
 struct DiskBar: View {
+    @EnvironmentObject var model: Model
     let report: DiskReport
     var body: some View {
         let safe = report.items(.safe).reduce(0) { $0 + $1.bytes }, review = report.items(.review).reduce(0) { $0 + $1.bytes }
@@ -152,6 +155,11 @@ struct DiskBar: View {
                     GridRow { key(keys[0]); key(keys[1]) }
                     GridRow { key(keys[2]); key(keys[3]) }
                 }
+            }
+            if model.swap.bytes >= 500_000_000 {
+                (Text(t("‘쓰는 중’에 스왑 ", "“In use” includes ")) + Text(sizeText(model.swap.bytes)).fontWeight(.semibold).foregroundColor(UI.text)
+                    + Text(t("가 들어 있습니다. 메모리가 모자라 디스크를 대신 쓰는 양이고, 재시동하면 줄어듭니다.", " of swap: disk used in place of memory. It shrinks after a restart.")))
+                    .font(.system(size: 11.5)).foregroundStyle(UI.muted).fixedSize(horizontal: false, vertical: true)
             }
         }.accessibilityElement(children: .combine)
     }

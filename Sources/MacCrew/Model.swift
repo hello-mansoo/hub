@@ -62,6 +62,12 @@ struct BarApp: Identifiable, Equatable {
     @Published var checking = false
     @Published var checkedSystem: String? { didSet { store.set(checkedSystem, forKey: "checkedSystem") } }
 
+    /// Pieces of an item a person wants to keep, such as one project. Remembered, so that the next look leaves them alone too.
+    @Published var leftOut: Set<String> { didSet { store.set(leftOut.sorted(), forKey: "leftOut") } }
+    @Published var swap = Swap(bytes: 0, used: 0)
+    /// Rows that show their pieces
+    @Published var unfolded: Set<String> = []
+
     /// The menu bar icon follows
     var changed: () -> Void = {}
     let demo: Bool
@@ -78,6 +84,7 @@ struct BarApp: Identifiable, Equatable {
         store = demo ? UserDefaults(suiteName: "com.mansoo.hub.demo")! : .standard
         if demo { store.removePersistentDomain(forName: "com.mansoo.hub.demo") }
         kept = Set(store.stringArray(forKey: "kept") ?? Array(Catalog.keptAtFirst))
+        leftOut = Set(store.stringArray(forKey: "leftOut") ?? [])
         hours = store.double(forKey: "awakeHours")
         floor = store.object(forKey: "awakeFloor") as? Int ?? 20
         darkOnClose = store.object(forKey: "darkOnClose") as? Bool ?? true
@@ -114,8 +121,10 @@ struct BarApp: Identifiable, Equatable {
     var free: Int64 { demo ? (report?.free ?? 0) : Volume.now().free }
     func items(_ tier: Tier) -> [DiskItem] { report?.items(tier) ?? [] }
     func blocked(_ item: DiskItem) -> Bool { item.busy != nil || !running.isDisjoint(with: item.closeFirst) }
-    var chosen: [DiskItem] { items(tier == .review && page == .disk ? .review : .safe).filter { ticked.contains($0.id) && !blocked($0) } }
-    var chosenSafe: [DiskItem] { items(.safe).filter { ticked.contains($0.id) && !blocked($0) } }
+    var chosen: [DiskItem] { chosen(in: tier == .review && page == .disk ? .review : .safe) }
+    var chosenSafe: [DiskItem] { chosen(in: .safe) }
+    private func chosen(in tier: Tier) -> [DiskItem] { items(tier).filter { ticked.contains($0.id) && !blocked($0) }.compactMap { $0.without(leftOut) } }
+    func isOn(_ p: Piece, of item: DiskItem) -> Bool { ticked.contains(item.id) && !leftOut.contains(p.id) }
 
     /// Opened by a person: what it shows should be from today
     func appeared() {
@@ -163,7 +172,19 @@ struct BarApp: Identifiable, Equatable {
         changed()
     }
 
-    func toggle(_ item: DiskItem) { if ticked.contains(item.id) { ticked.remove(item.id) } else { ticked.insert(item.id) } }
+    /// Some of it ticked → all of it → nothing
+    func toggle(_ item: DiskItem) {
+        let some = item.pieces.filter { leftOut.contains($0.id) }.map(\.id)
+        if !ticked.contains(item.id) { ticked.insert(item.id); if some.count == item.pieces.count { leftOut.subtract(some) } }
+        else if some.isEmpty { ticked.remove(item.id) }
+        else { leftOut.subtract(some) }
+    }
+    func toggle(_ p: Piece, of item: DiskItem) {
+        if isOn(p, of: item) { leftOut.insert(p.id) }
+        else if ticked.contains(item.id) { leftOut.remove(p.id) }
+        else { leftOut.formUnion(item.pieces.map(\.id)); leftOut.remove(p.id); ticked.insert(item.id) }
+        if item.without(leftOut) == nil { ticked.remove(item.id) }
+    }
 
     /// The pin: keep it from now on, or let it go again
     func pin(_ item: DiskItem) {
@@ -233,6 +254,7 @@ struct BarApp: Identifiable, Equatable {
     func setScreen(_ on: Bool) { if demo { screenOn = on } else { screen.set(on); screenOn = screen.on }; changed() }
 
     private func tick() {
+        swap = Swap.now()
         let was = power.sleepDisabled
         power = PowerState.read()
         if was != power.sleepDisabled { until = flagUntil(); changed() }

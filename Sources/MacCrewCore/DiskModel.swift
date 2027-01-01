@@ -19,6 +19,20 @@ public enum Action: Codable, Equatable {
     case none
 }
 
+/// One of several things inside an item, such as one project. A person can leave it out of the delete.
+public struct Piece: Codable, Identifiable, Equatable {
+    public var id: String { paths.first ?? name }
+    public var name: String
+    /// The folder it is in
+    public var place: String
+    public var paths: [String]
+    public var bytes: Int64
+    public var changed: Date?
+    public init(name: String, place: String, paths: [String], bytes: Int64, changed: Date? = nil) {
+        self.name = name; self.place = place; self.paths = paths; self.bytes = bytes; self.changed = changed
+    }
+}
+
 public struct DiskItem: Codable, Identifiable, Equatable {
     public var id: String
     public var tier: Tier
@@ -36,12 +50,33 @@ public struct DiskItem: Codable, Identifiable, Equatable {
     /// Why it cannot go now, if something is using it
     public var busy: Words?
     public var changed: Date?
-    /// Ticked when the list first appears
+    /// Ticked when the list first appears. Only for things MacCrew knows by name.
     public var ticked: Bool
+    /// What it consists of. Empty when there is nothing to choose from; otherwise together exactly the paths of `action`.
+    public var pieces: [Piece] = []
 
     public init(id: String, tier: Tier, title: Words, why: Words, after: Words = Words(""), bytes: Int64, places: [String], action: Action, closeFirst: [String] = [], busy: Words? = nil, changed: Date? = nil, ticked: Bool = true) {
         self.id = id; self.tier = tier; self.title = title; self.why = why; self.after = after; self.bytes = bytes
         self.places = places; self.action = action; self.closeFirst = closeFirst; self.busy = busy; self.changed = changed; self.ticked = ticked
+    }
+}
+
+extension DiskItem {
+    /// The same without the pieces a person wants to keep. It only ever gets smaller: no path is added.
+    public func without(_ kept: Set<String>) -> DiskItem? {
+        let out = pieces.filter { kept.contains($0.id) }
+        if out.isEmpty { return self }
+        let gone = Set(out.flatMap(\.paths))
+        var i = self
+        switch action {
+        case .remove(let p): i.action = .remove(p.filter { !gone.contains($0) })
+        case .trash(let p): i.action = .trash(p.filter { !gone.contains($0) })
+        default: return self
+        }
+        i.pieces.removeAll { kept.contains($0.id) }
+        i.places.removeAll { gone.contains($0) }
+        i.bytes -= out.reduce(0) { $0 + $1.bytes }
+        return i.pieces.isEmpty ? nil : i
     }
 }
 
@@ -77,6 +112,20 @@ public struct DiskReport: Codable, Equatable {
     public func items(_ tier: Tier) -> [DiskItem] { items.filter { $0.tier == tier }.sorted { $0.bytes > $1.bytes } }
     public init(at: Date, seconds: Double, total: Int64, free: Int64, items: [DiskItem], parts: [DiskPart], denied: Int) {
         self.at = at; self.seconds = seconds; self.total = total; self.free = free; self.items = items; self.parts = parts; self.denied = denied
+    }
+}
+
+/// Disk that macOS uses in place of memory when memory runs short
+public struct Swap: Equatable {
+    /// Size of the swap files on the disk
+    public var bytes: Int64
+    /// How much of them holds something now
+    public var used: Int64
+    public init(bytes: Int64, used: Int64) { self.bytes = bytes; self.used = used }
+    public static func now() -> Swap {
+        var u = xsw_usage(), size = MemoryLayout<xsw_usage>.size
+        guard sysctlbyname("vm.swapusage", &u, &size, nil, 0) == 0 else { return Swap(bytes: 0, used: 0) }
+        return Swap(bytes: Int64(u.xsu_total), used: Int64(u.xsu_used))
     }
 }
 

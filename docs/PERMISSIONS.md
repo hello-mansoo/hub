@@ -16,7 +16,7 @@ Without Full Disk Access, MacCrew leaves out the folders macOS would ask about o
 
 MacCrew deletes as you, never as root. Every path passes [`DeleteRules.swift`](../Sources/MacCrewCore/DeleteRules.swift) twice: when the list is made, and again right before the delete.
 
-- **For good:** only places on a list of things that are made again (caches, `node_modules` of projects nobody touched for a month) and the Trash when you empty it.
+- **For good:** only places on a list of things that are made again (caches, `node_modules` of projects nobody touched for a month) and the Trash when you empty it. Ticked for you is only what MacCrew knows by name. The cache of an app it does not know is listed, not ticked. What you untick in an opened row is remembered.
 - **To the Trash only:** your own files in Desktop, Documents, Downloads, Movies, Music and Pictures, and folders that finished work left behind. Never a part of a photo library or an app. Nothing here is ticked for you.
 - **Nothing else.** Another path is refused, even if a bug put it on the list.
 

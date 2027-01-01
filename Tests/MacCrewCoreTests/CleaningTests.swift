@@ -117,7 +117,44 @@ import Testing
         for i in items {
             if case .remove(let paths) = i.action { for p in paths { #expect(rules.refusal(p) == nil, "\(p)") } }
             if case .trash(let paths) = i.action { for p in paths { #expect(rules.trashRefusal(p) == nil, "\(p)") } }
+            // The list a person opens shows everything that would go, and nothing else
+            if !i.pieces.isEmpty, case .remove(let paths) = i.action { #expect(i.pieces.flatMap(\.paths).sorted() == paths.sorted(), "\(i.id)") }
         }
+    }
+
+    @Test func showsWhichProjectsAndLeavesOutTheOnesToKeep() throws {
+        let h = FakeHome(), mb = 1024
+        for (name, kb) in [("web", 50 * mb), ("study/shop", 30 * mb)] {
+            h.file("\(name)/package.json", daysOld: 90); h.file("\(name)/yarn.lock", daysOld: 90); h.file("\(name)/node_modules/a", kb: kb, daysOld: 400)
+        }
+        h.file("web/.next/a", kb: 5 * mb, daysOld: 400)
+        let item = try #require(Catalog.items(h.walk(), h.around()).first { $0.id == "idle-modules" })
+        #expect(item.pieces.map(\.name) == ["web", "shop"])
+        #expect(item.pieces.map(\.place) == ["~", "~/study"] && item.pieces[0].paths.count == 2)
+        #expect(item.pieces.allSatisfy { abs($0.changed!.timeIntervalSinceNow + 90 * 86400) < 600 })
+        #expect(item.pieces.reduce(0) { $0 + $1.bytes } == item.bytes)
+        #expect(item.without([]) == item && item.without(Set(item.pieces.map(\.id))) == nil)
+        let less = try #require(item.without([item.pieces[0].id]))
+        #expect(less.action == .remove([h.home + "/study/shop/node_modules"]) && less.bytes == item.pieces[1].bytes)
+        #expect(Cleaner(rules: DeleteRules(home: h.home, scratch: h.home + "/tmp-claude"), running: { [] }, busyPaths: { [] }, log: nil).clean([less]).results[0].ok)
+        #expect(h.exists("web/node_modules/a") && h.exists("web/.next/a") && !h.exists("study/shop/node_modules"))
+    }
+
+    /// An app's downloaded updates are known; the rest of an unknown app's cache is for a person to decide
+    @Test func ticksOnlyWhatItKnows() throws {
+        let h = FakeHome(), mb = 1024
+        h.file("Library/Caches/com.example.chat/org.sparkle-project.Sparkle/PersistentDownloads/a.zip", kb: 60 * mb); h.file("Library/Caches/com.example.chat/media/b", kb: 110 * mb)
+        h.file("Library/Caches/notes-updater/pending/a.zip", kb: 60 * mb); h.file("Library/Caches/com.example.notes.ShipIt/a", kb: 60 * mb)
+        let items = Catalog.items(h.walk(), h.around())
+        let update = try #require(items.first { $0.id == "update:com.example.chat" }), cache = try #require(items.first { $0.id == "cache:com.example.chat" })
+        #expect(update.ticked && update.action == .remove([h.home + "/Library/Caches/com.example.chat/org.sparkle-project.Sparkle"]) && update.closeFirst == ["com.example.chat"])
+        #expect(!cache.ticked && cache.action == .remove([h.home + "/Library/Caches/com.example.chat/media"]))
+        #expect(Set(items.filter { $0.id.hasPrefix("update:") }.map(\.id)).count == 3 && items.filter { $0.id.hasPrefix("cache:") }.count == 1)
+    }
+
+    @Test func readsTheSwapOfThisMac() {
+        let s = Swap.now()
+        #expect(s.bytes >= 0 && s.used >= 0 && s.used <= s.bytes)
     }
 
     /// A rule whose path the last check refuses would offer something that can never be deleted
@@ -181,9 +218,9 @@ import Testing
         let h = FakeHome()
         h.file("Desktop/a", kb: 900); h.file("Library/Caches/b", kb: 700); h.file("Library/Mail/c", kb: 300); h.file("work/d", kb: 500); h.file(".claude/e", kb: 200)
         let w = h.walk()
-        let parts = Catalog.parts(w, home: h.home, used: 3_000_000_000, data: 2_000_000_000)
+        let parts = Catalog.parts(w, home: h.home, used: 3_000_000_000, data: 2_000_000_000, swap: 400_000_000)
         #expect(parts.reduce(0) { $0 + $1.bytes } == 3_000_000_000)
-        #expect(parts.first { $0.id == "macos" }?.bytes == 1_000_000_000)
+        #expect(parts.first { $0.id == "macos" }?.bytes == 600_000_000 && parts.first { $0.id == "swap" }?.bytes == 400_000_000)
         #expect(parts.last?.id == Catalog.unseen && parts.last!.bytes < 2_000_000_000)
         #expect(parts.first { $0.id == "appdata" }!.bytes < 400_000)
     }

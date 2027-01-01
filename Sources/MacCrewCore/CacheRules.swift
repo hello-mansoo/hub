@@ -18,6 +18,9 @@ public struct CacheRule {
         CacheRule(id: "chrome", title: Words("Chrome 캐시", "Chrome cache"), why: Words("웹 페이지를 빨리 열려고 쌓아 둔 사본", "Copies of pages, kept to open them faster"),
                   after: Words("로그인과 방문 기록은 그대로입니다. 처음 한 번만 조금 느립니다", "Sign-ins and history stay. Pages open a little slower once"),
                   paths: ["Library/Caches/Google/Chrome", "Library/Caches/Google/Chrome-headless"], close: ["com.google.Chrome"]),
+        CacheRule(id: "edge", title: Words("Microsoft Edge 캐시", "Microsoft Edge cache"), why: Words("웹 페이지를 빨리 열려고 쌓아 둔 사본", "Copies of pages, kept to open them faster"),
+                  after: Words("로그인과 방문 기록은 그대로입니다. 처음 한 번만 조금 느립니다", "Sign-ins and history stay. Pages open a little slower once"),
+                  paths: ["Library/Caches/Microsoft Edge"], close: ["com.microsoft.edgemac"]),
         CacheRule(id: "editors", title: Words("JetBrains·Android Studio 캐시", "JetBrains and Android Studio caches"), why: Words("프로젝트 색인. 코드 수정 이력(LocalHistory)은 남깁니다", "Project indexes. Your edit history (LocalHistory) stays"),
                   after: Words("다음에 열 때 색인을 다시 만듭니다", "Indexed again the next time you open a project"),
                   paths: ["Library/Caches/JetBrains/*/*", "Library/Caches/Google/AndroidStudio*/*"],
@@ -35,6 +38,11 @@ public struct CacheRule {
 
     /// Folders with the same four caches inside every Electron app
     static let electron: Set<String> = ["Cache", "Code Cache", "GPUCache", "CachedData"]
+
+    /// Where Sparkle, the updater inside many Mac apps, keeps the new versions it downloaded
+    static let sparkle = "org.sparkle-project.Sparkle"
+    /// Whole cache folders that hold nothing but updates (Squirrel, electron-updater)
+    static func onlyUpdates(_ folder: String) -> Bool { folder.hasSuffix(".ShipIt") || folder.hasSuffix("-updater") }
 
     static func matches(_ pattern: String, _ path: String) -> Bool {
         let p = pattern.split(separator: "/"), q = path.split(separator: "/")

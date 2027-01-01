@@ -27,7 +27,7 @@
 
 | | |
 |---|---|
-| **Clean up** | Lists what takes the space. Caches and leftovers that are made again come first, largest at the top, ticked and ready. Large files and folders of your own are a separate list and only ever go to the Trash. |
+| **Clean up** | Lists what takes the space. Caches and leftovers that are made again come first, largest at the top. What MacCrew knows for certain is ticked; the rest is for you to decide. Open a row to see which projects or folders it means, and untick the ones to keep. Large files and folders of your own are a separate list and only ever go to the Trash. |
 | **Battery** | Ranks programs by what they use now and by their daily average. Korean bank security programs, which start by themselves and never stop, can be turned off for good, or on for one hour when a bank asks for them. |
 | **Stay awake** | Keeps the Mac running with the lid closed, until a time or a battery level you choose. Keeps the screen on, like Caffeine. |
 | **Programs** | Menu bar apps, login jobs and your own scripts, each with a switch. Works even when an icon has vanished from the menu bar. |

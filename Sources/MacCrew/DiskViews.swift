@@ -8,8 +8,10 @@ struct ItemRow: View {
     var compact = false
     var body: some View {
         let open = !model.running.isDisjoint(with: item.closeFirst), on = model.ticked.contains(item.id)
+        let out = item.pieces.filter { model.leftOut.contains($0.id) }.count
+        VStack(alignment: .leading, spacing: 0) {
         HStack(alignment: .top, spacing: 11) {
-            if item.tier != .keep { Tick(on: on && !model.blocked(item), name: item.title.text, enabled: !model.blocked(item) && item.action != .none) { model.toggle(item) }.padding(.top, 1) }
+            if item.tier != .keep { Tick(on: on && !model.blocked(item), name: item.title.text, enabled: !model.blocked(item) && item.action != .none, some: out > 0) { model.toggle(item) }.padding(.top, 1) }
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title.text).font(UI.bodyBold).foregroundStyle(UI.text).lineLimit(1).truncationMode(.middle)
                 if let busy = item.busy { Text(busy.text).font(UI.caption).foregroundStyle(UI.orange) }
@@ -24,6 +26,7 @@ struct ItemRow: View {
                         if !item.after.text.isEmpty { Text("→ " + item.after.text) }
                         if let d = item.changed { Text("· " + t("마지막 변경 ", "changed ") + agoText(d)) }
                     }.font(UI.caption).foregroundStyle(UI.muted)
+                    if !item.pieces.isEmpty { foldButton(on ? out : 0) }
                 }
             }.frame(maxWidth: .infinity, alignment: .leading)
             Text(sizeText(item.bytes)).font(.system(size: compact ? 13.5 : 15, weight: .bold)).monospacedDigit().foregroundStyle(UI.text)
@@ -34,9 +37,44 @@ struct ItemRow: View {
                 }.frame(width: 58, alignment: .trailing)
             }
         }.padding(.vertical, compact ? 6 : 10)
+        if !compact && model.unfolded.contains(item.id) {
+            VStack(spacing: 0) { ForEach(item.pieces) { PieceRow(item: item, piece: $0) } }
+                .padding(.vertical, 5).background(UI.soft.opacity(0.55), in: RoundedRectangle(cornerRadius: 10)).padding(.leading, 30).padding(.bottom, 12)
+        }
+        }
+    }
+    private func foldButton(_ out: Int) -> some View {
+        let n = item.pieces.count, unfolded = model.unfolded.contains(item.id)
+        return Button { if unfolded { model.unfolded.remove(item.id) } else { model.unfolded.insert(item.id) } } label: {
+            HStack(spacing: 5) {
+                Text(out > 0 ? t("\(n)개 중 \(n - out)개 고름 · \(sizeText(item.without(model.leftOut)?.bytes ?? 0))", "\(n - out) of \(n) chosen · \(sizeText(item.without(model.leftOut)?.bytes ?? 0))")
+                     : unfolded ? t("접기", "Hide the list") : t("\(n)개 펼쳐 보기", "Show all \(n)"))
+                Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).rotationEffect(.degrees(unfolded ? 180 : 0))
+            }.font(UI.captionBold).foregroundStyle(UI.accentText).padding(.top, 3).contentShape(Rectangle())
+        }.buttonStyle(.plain)
     }
     private func icon(_ name: String, _ help: String, _ act: @escaping () -> Void) -> some View {
         Button(action: act) { Image(systemName: name).font(.system(size: 13)).foregroundStyle(UI.muted).frame(width: 27, height: 24).contentShape(Rectangle()) }.buttonStyle(.plain).help(help).accessibilityLabel(help)
+    }
+}
+
+/// One project, or one folder, inside a row
+struct PieceRow: View {
+    @EnvironmentObject var model: Model
+    let item: DiskItem
+    let piece: Piece
+    var body: some View {
+        let on = model.isOn(piece, of: item) && !model.blocked(item)
+        HStack(spacing: 10) {
+            if item.tier != .keep { Tick(on: on, name: piece.name, enabled: !model.blocked(item)) { model.toggle(piece, of: item) } }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(piece.name).font(UI.captionBold).foregroundStyle(UI.text)
+                Text(piece.place + (piece.changed.map { " · " + t("마지막 작업 ", "last worked on ") + agoText($0) } ?? "")).font(UI.caption).foregroundStyle(UI.muted)
+            }.lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
+            Text(sizeText(piece.bytes)).font(UI.captionBold).monospacedDigit().foregroundStyle(UI.text)
+            Button { model.reveal(piece.paths) } label: { Image(systemName: "folder").font(.system(size: 12)).foregroundStyle(UI.muted).frame(width: 27, height: 24).contentShape(Rectangle()) }
+                .buttonStyle(.plain).help(t("Finder에서 보기", "Show in Finder")).accessibilityLabel(t("Finder에서 보기", "Show in Finder"))
+        }.padding(.horizontal, 11).padding(.vertical, 4)
     }
 }
 
@@ -150,7 +188,7 @@ struct DiskPage: View {
     private func sum(_ tier: Tier) -> String { sizeText(model.items(tier).reduce(0) { $0 + $1.bytes }) }
     private var hint: String {
         switch model.tier {
-        case .safe: t("앱이나 도구가 다시 만들거나 내려받는 것입니다. 바로 지웁니다.", "Apps and tools make or download these again. They are deleted at once.")
+        case .safe: t("앱이나 도구가 다시 만들거나 내려받는 것입니다. 바로 지웁니다. 무엇인지 확실히 아는 것만 미리 골라 두었습니다.", "Apps and tools make or download these again. They are deleted at once. Only what is known for certain is ticked for you.")
         case .review: t("용량이 큰 파일과 폴더입니다. 직접 만든 것일 수 있어 지우지 않고 휴지통으로 옮깁니다.", "The largest files and folders. They may be your own work, so they go to the Trash, not away.")
         case .keep: t("지우지 않도록 정한 것입니다. 핀을 풀면 ‘지워도 됨’으로 돌아갑니다.", "Kept on purpose. Take the pin off to move one back.")
         }

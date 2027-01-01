@@ -28,6 +28,9 @@ import SwiftUI
         shoot("popover", PopoverView {}, nil)
         m.page = .home; step("home")
         m.page = .disk; step("disk")
+        let projects = m.items(.safe).first { $0.id == "idle-modules" }!
+        m.unfolded = [projects.id]; m.toggle(projects.pieces[2], of: projects); shoot("projects", WindowView(), window)
+        m.unfolded = []; m.toggle(projects)
         m.confirming = true; step("confirm")
         let chosen = m.chosen
         m.confirming = false; m.cleaning = chosen.first?.title; step("cleaning")

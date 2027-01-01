@@ -11,7 +11,7 @@ swift build && ./scripts/test.sh     # tests must pass before a commit
 
 ## Rules that must hold
 
-- **Deleting.** A new place to delete from goes into `CacheRules.swift` or `Catalog.swift` *and* must pass `DeleteRules.swift`. Never loosen `DeleteRules` to make something work. When in doubt whether something is in use, do not delete.
+- **Deleting.** A new place to delete from goes into `CacheRules.swift` or `Catalog.swift` *and* must pass `DeleteRules.swift`. Never loosen `DeleteRules` to make something work. When in doubt whether something is in use, do not delete. `ticked: true` only for what is known by name; a guess stays unticked. An item of several things lists them in `pieces`, so that one can be left out.
 - **Reading.** Names, sizes, dates. Never open a file that is measured. Private places go into `Privacy.swift`.
 - **Root.** Only through the password window, only for a fixed script, with nothing left behind. Everything a script takes from a file a user can write must be checked.
 - **Battery.** Wait for events; no timers under ten minutes, no polling while nothing is on screen.
