@@ -98,7 +98,10 @@ public static class Cost
                 TreeWalker? w = null; DiskReport? r = null;
                 await Case(real ? "measuring the whole disk, up to 45 s" : "measuring the disk for 5 s", 1, async _ => { w = Scanner.Full(); var t = Task.Run(() => r = Scanner.Report(w, Surroundings.Here(), new List<string>())); await Task.WhenAny(t, Task.Delay(real ? 45_000 : 5_000)); w.Cancel(); await t; });
                 say.WriteLine($"    {w!.FoldersSoFar} folders");
-                s.Window?.Close(); await Task.Delay(3500);
+                s.Window?.Close();
+                // The measuring that WinCrew began by itself when its window opened
+                m.Ending(); while (m.Progress != null) await Task.Delay(200);
+                await Task.Delay(3500);
             }
             // Once in small, so that everything is loaded; what comes on top of that in the long run is what piles up
             say.WriteLine("-- once, to have everything loaded"); await All(false); await Task.Delay(2000); var first = Now(true);
