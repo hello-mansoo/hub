@@ -109,8 +109,10 @@ public static class Cost
             say.WriteLine("-- and now in earnest"); await All(true); await Task.Delay(2000); var then = Now(true);
 
             say.WriteLine("-- what piled up");
+            // Windows lets threads that helped with the work go after some idle seconds. One that is forgotten would stay.
+            if (then.Threads - first.Threads >= 5) { int now = then.Threads; await Task.Delay(40_000); then = Now(true); say.WriteLine($"  threads right after the work {now}, 40 s later {then.Threads}"); }
             Say($"memory {first.Memory >> 20} → {then.Memory >> 20} MB", then.Memory - first.Memory < 40 << 20);
-            Say($"handles {first.Handles} → {then.Handles}, threads {first.Threads} → {then.Threads}", then.Handles - first.Handles < 80 && then.Threads - first.Threads < 10);
+            Say($"handles {first.Handles} → {then.Handles}, threads {first.Threads} → {then.Threads}", then.Handles - first.Handles < 80 && then.Threads - first.Threads < 5);
             Say($"pictures and brushes {first.Gdi} → {then.Gdi}, windows {first.User} → {then.User}", then.Gdi - first.Gdi < 30 && then.User - first.User < 30);
             Say($"files of its own on the disk {first.Kept >> 10} → {then.Kept >> 10} KB", then.Kept < 5 << 20);
             Say("nothing left of the files it made", !Directory.Exists(place + @"\node_modules"));
