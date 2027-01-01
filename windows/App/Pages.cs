@@ -167,16 +167,17 @@ public static class Pages
         : Note("accentSoft", Sides(8, Text(T($"윈도우가 {m.Prefs.CheckedSystem}에서 {SelfCheck.System}(으)로 바뀌었습니다. 모두 잘 되는지 점검해 보세요.", $"Windows went from {m.Prefs.CheckedSystem} to {SelfCheck.System}. Check that everything still works.")), Quiet(T("점검하기", "Check"), () => { m.Page = Page.Settings; m.Check(); }, "accentText")));
 
     /// <summary>A newer WinCrew is out, or has just taken the place of the older one</summary>
-    static FrameworkElement? UpdateNote(Model m)
+    /// <param name="narrow">In the panel there is room for one button only</param>
+    static FrameworkElement? UpdateNote(Model m, bool narrow = false)
     {
         if (m.Updating == Model.UpdateStep.Updated)
             return Note("tintGreen", Sides(8, new DockPanel { Children = { Icon("\uEC61", 15, "green"), Text(T($"업데이트했습니다. 지금 버전은 {Shared.Version}입니다", $"Updated. This is {Shared.Version}"), Body, true).Pad(9) } },
-                Line(8, Quiet(T("바뀐 점", "What is new"), () => m.ShowChanges(Shared.Version)), IconButton("\uE711", T("닫기", "Close"), () => { m.Updating = Model.UpdateStep.Idle; m.Draw(); }, 11))));
+                Line(8, narrow ? null : Quiet(T("바뀐 점", "What is new"), () => m.ShowChanges(Shared.Version)), IconButton("\uE711", T("닫기", "Close"), () => { m.Updating = Model.UpdateStep.Idle; m.Draw(); }, 11))));
         if (m.Newer is not { } v) return null;
         string line = m.Updating == Model.UpdateStep.Failed ? m.UpdateProblem ?? "" : m.Updating == Model.UpdateStep.Fetching ? T("받고 있습니다. 곧 새 버전으로 다시 열립니다", "On its way. The new version opens in a moment")
             : m.LidOn || m.ScreenOn ? T("받아서 바꾸고 다시 엽니다. 깨어 있기는 꺼지니 다시 켜세요", "Fetches it, replaces this one and opens again. Stay awake goes off: turn it on again")
             : T("받아서 바꾸고 다시 엽니다. 설정은 그대로 남습니다", "Fetches it, replaces this one and opens again. Your settings stay");
-        return Note("accentSoft", Sides(8, Column(2, Text(T($"새 버전이 나왔습니다: {v}", $"A new version is out: {v}"), Body, true), Text(line, Caption, false, "muted")), Line(8, Quiet(T("바뀐 점", "What is new"), () => m.ShowChanges(v)), UpdateButton(m))));
+        return Note("accentSoft", Sides(8, Column(2, Text(T($"새 버전이 나왔습니다: {v}", $"A new version is out: {v}"), Body, true), Text(line, Caption, false, "muted")), Line(8, narrow ? null : Quiet(T("바뀐 점", "What is new"), () => m.ShowChanges(v)), UpdateButton(m))));
     }
     static Button UpdateButton(Model m) => Primary(m.Updating == Model.UpdateStep.Fetching ? T("받는 중", "Fetching") : T("업데이트", "Update"), m.Update, m.Updating != Model.UpdateStep.Fetching && m.Cleaning == null);
     static FrameworkElement NewVersions(Model m)
@@ -215,7 +216,7 @@ public static class Pages
         var words = Column(1, Text(T($"{Format.Size(m.Free)} 남음", $"{Format.Size(m.Free)} free"), Title, true, "text", false), Text(T($"지워도 되는 것 {bytes}", $"{bytes} may go"), Caption, false, "muted", false)); words.VerticalAlignment = VerticalAlignment.Center;
         var all = Column(12, Sides(8, new DockPanel { Children = { Alpaca("icon", 36), words.Pad(10) } }, Quiet(T("창으로 열기", "Open window"), open, icon: "\uE8A7")));
         void Add(FrameworkElement? e) { if (e == null) return; e.Margin = new Thickness(0, 12, 0, 0); all.Children.Add(e); }
-        Add(UpdateNote(m)); Add(DiskViews.OutcomeNote(m));
+        Add(UpdateNote(m, true)); Add(DiskViews.OutcomeNote(m));
         if (m.Report is { } r)
         {
             Add(DiskViews.DiskBar(m, r));

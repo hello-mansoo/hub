@@ -238,21 +238,23 @@ struct SystemChangedNote: View {
 /// A newer MacCrew is out, or has just taken the place of the older one
 struct UpdateNote: View {
     @EnvironmentObject var model: Model
+    /// In the panel of the menu bar there is room for one button only
+    var narrow = false
     var body: some View {
         if model.updateStep == .updated {
             HStack(spacing: 9) {
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(UI.green)
                 Text(t("업데이트했습니다. 지금 버전은 \(Updates.version)입니다", "Updated. This is \(Updates.version)")).font(UI.bodyBold).foregroundStyle(UI.text).frame(maxWidth: .infinity, alignment: .leading)
-                Button(t("바뀐 점", "What is new")) { model.showChanges(Updates.version) }.buttonStyle(QuietButton())
+                if !narrow { Button(t("바뀐 점", "What is new")) { model.showChanges(Updates.version) }.buttonStyle(QuietButton()) }
                 Button { model.updateStep = .idle } label: { Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(UI.muted) }.buttonStyle(.plain).accessibilityLabel(t("닫기", "Close"))
             }.padding(12).background(UI.tintGreen, in: RoundedRectangle(cornerRadius: 12))
         } else if let v = model.newer {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(t("새 버전이 나왔습니다: \(v)", "A new version is out: \(v)")).font(UI.bodyBold).foregroundStyle(UI.text)
+                    Text(t("새 버전이 나왔습니다: \(v)", "A new version is out: \(v)")).font(UI.bodyBold).foregroundStyle(UI.text).fixedSize(horizontal: false, vertical: true)
                     Text(line).font(UI.caption).foregroundStyle(UI.muted).fixedSize(horizontal: false, vertical: true)
                 }.frame(maxWidth: .infinity, alignment: .leading)
-                Button(t("바뀐 점", "What is new")) { model.showChanges(v) }.buttonStyle(QuietButton())
+                if !narrow { Button(t("바뀐 점", "What is new")) { model.showChanges(v) }.buttonStyle(QuietButton()) }
                 UpdateButton()
             }.padding(12).background(UI.accentSoft, in: RoundedRectangle(cornerRadius: 12))
         }
@@ -335,7 +337,7 @@ struct PopoverView: View {
                 Spacer()
                 Button(action: openWindow) { Label(t("창으로 열기", "Open window"), systemImage: "macwindow") }.buttonStyle(QuietButton())
             }
-            UpdateNote()
+            UpdateNote(narrow: true)
             OutcomeNote()
             if let r = model.report {
                 DiskBar(report: r)
