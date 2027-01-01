@@ -24,4 +24,8 @@ ask 'click button 1 of window 1' | head -1; for _ in $(seq 30); do sleep 0.5; [ 
 say "it moved itself into Applications" '[ -d /Applications/MacCrew.app ] && codesign --verify --strict /Applications/MacCrew.app'
 say "and runs from there" 'pgrep -qf "^/Applications/MacCrew.app/Contents/MacOS/MacCrew"'
 say "the disk image is put away" '[ ! -d /Volumes/MacCrew ]'
+# The one line for Terminal, over the one that runs
+MACCREW_DMG="file://$PWD/dist/MacCrew.dmg" sh scripts/get.sh 2>&1 | grep -v "#"; sleep 3
+say "one line in Terminal installs it over a running one" '[ "$(pgrep -f "^/Applications/MacCrew.app/Contents/MacOS/MacCrew" | wc -l)" -eq 1 ] && codesign --verify --strict /Applications/MacCrew.app'
+say "and leaves nothing behind" '[ -z "$(ls -d /Applications/.MacCrew* /Volumes/MacCrew* 2>/dev/null)" ]'
 pkill -x MacCrew; exit $bad

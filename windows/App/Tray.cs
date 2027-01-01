@@ -46,7 +46,8 @@ public sealed class Tray : IDisposable
     /// <summary>Right after the sign-in the taskbar may not be there yet, or too busy to answer: then again a little later, a few times</summary>
     void Put(int again = 5)
     {
-        shown = Do(Add); if (shown) { Do(Version); return; }
+        // A busy taskbar may say no and add it all the same. It refuses a second one, but then the first can be changed.
+        shown = Do(Add) || Do(Modify); if (shown) { Do(Version); return; }
         if (again == 0 || !Taskbar) return;  // without a taskbar, its message "TaskbarCreated" is what to wait for
         var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
         t.Tick += (_, _) => { t.Stop(); if (wanted && !shown) Put(again - 1); }; t.Start();
