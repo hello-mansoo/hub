@@ -46,7 +46,7 @@ public sealed class Cleaner
             s.Results.Add(new CleanResult { Id = i.Id, Title = i.Title, Ok = ok, Message = message });
         }
         s.FreeAfter = Volume.Now().Free;
-        if (log != null) try { File.AppendAllText(log, Json.Text(s) + "\n"); } catch (Exception) { }
+        if (log != null) Problems.Keep(Json.Text(s), log);
         return s;
     }
 
@@ -135,10 +135,10 @@ public static unsafe class Remover
     }
 
     /// <summary>Does a program or a library in here run? Windows does not let those be opened for writing.</summary>
-    static bool Loaded(string path, uint about)
+    static bool Loaded(string path, uint about, int depth = 0)
     {
-        if ((about & Native.IsLink) != 0) return false;
-        if ((about & Native.IsFolder) != 0) return List(path).Any(x => Loaded(path + @"\" + x.Name, x.About));
+        if ((about & Native.IsLink) != 0 || depth > TreeWalker.Deepest) return false;
+        if ((about & Native.IsFolder) != 0) return List(path).Any(x => Loaded(path + @"\" + x.Name, x.About, depth + 1));
         if (!code.Contains(Path.GetExtension(path))) return false;
         using var h = Native.CreateFile(Paths.Long(path), Native.WriteData, Native.ShareAll, IntPtr.Zero, Native.OpenExisting, Native.OpenLink, IntPtr.Zero);
         return h.IsInvalid && Marshal.GetLastWin32Error() == 32;  // ERROR_SHARING_VIOLATION
@@ -149,19 +149,20 @@ public static unsafe class Remover
     public static DateTime Newest(string path)
     {
         long newest = 0;
-        void Look(string folder) { foreach (var x in List(folder)) if ((x.About & Native.IsFolder) == 0) newest = Math.Max(newest, x.Changed); else if ((x.About & Native.IsLink) == 0) Look(folder + @"\" + x.Name); }
+        void Look(string folder, int depth = 0) { if (depth <= TreeWalker.Deepest) foreach (var x in List(folder)) if ((x.About & Native.IsFolder) == 0) newest = Math.Max(newest, x.Changed); else if ((x.About & Native.IsLink) == 0) Look(folder + @"\" + x.Name, depth + 1); }
         Look(path); return DateTime.FromFileTimeUtc(Math.Max(0, newest));
     }
 
-    static bool Delete(string path, uint about)
+    static bool Delete(string path, uint about, int depth = 0)
     {
+        if (depth > TreeWalker.Deepest) return false;
         string p = Paths.Long(path);
         if ((about & Native.IsReadOnly) != 0) Native.SetFileAttributes(p, about & ~Native.IsReadOnly);
         if ((about & Native.IsFolder) == 0) return Native.DeleteFile(p) || Marshal.GetLastWin32Error() == 2;
         bool all = true;
         // Of a link only the link goes, never what it leads to (pnpm fills node_modules with them)
         if ((about & Native.IsLink) == 0)
-            foreach (var (name, a, _) in List(path)) all &= Delete(path + @"\" + name, a);
+            foreach (var (name, a, _) in List(path)) all &= Delete(path + @"\" + name, a, depth + 1);
         return (Native.RemoveDirectory(p) || Marshal.GetLastWin32Error() == 2) && all;
     }
 

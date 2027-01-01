@@ -44,7 +44,7 @@ public static unsafe class Programs
     public static List<Proc> Read()
     {
         var all = new List<Proc>(); int size = 1 << 20; long now = DateTime.UtcNow.ToFileTimeUtc();
-        while (true)
+        for (int i = 0; i < 8; i++)
         {
             byte* b = (byte*)Marshal.AllocHGlobal(size);
             try
@@ -76,6 +76,7 @@ public static unsafe class Programs
             }
             finally { Marshal.FreeHGlobal((IntPtr)b); }
         }
+        return all;
     }
 
     /// <summary>File names of everything that runs, such as chrome.exe</summary>
@@ -88,6 +89,7 @@ public static unsafe class Programs
         lock (abouts)
         {
             if (abouts.TryGetValue(path, out var a)) return a;
+            if (abouts.Count > 3000) abouts.Clear();
             string file = Paths.Name(path), name = file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? file.Substring(0, file.Length - 4) : file;
             a = new About { Name = name, Product = "", Maker = "" };
             if (path.Contains('\\'))

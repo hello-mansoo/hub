@@ -96,9 +96,7 @@ public struct Cleaner {
     private func write(_ s: CleanSummary) {
         guard let log else { return }
         let e = JSONEncoder(); e.dateEncodingStrategy = .iso8601
-        guard var line = try? e.encode(s) else { return }
-        line.append(0x0A)
-        if let h = try? FileHandle(forWritingTo: log) { h.seekToEndOfFile(); h.write(line); try? h.close() } else { try? line.write(to: log) }
+        if let line = try? e.encode(s) { Problems.keep(String(decoding: line, as: UTF8.self), in: log) }
     }
 }
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -20,6 +21,34 @@ public sealed class Totals
 
 public sealed class BigFile { public string Path = ""; public long Bytes; public DateTime Modified; }
 
+/// <summary>Holds the walk back on a disk that falls behind.
+///
+/// Giving way by priority is not enough: a slow disk works through its queue in order, and every other program waits behind our questions.
+/// So after a pause of the disk the walk asks less often, then slowly more often again. A quick disk never notices any of this.
+/// Measured over whole disks: a quarter of the long waits for other programs on a slow one, for half as much time again or twice the time.
+/// Longer rests do not spare the others more, they only take longer. macOS does the same by itself for work at a low priority.</summary>
+public sealed class Pace
+{
+    readonly double most; readonly object door = new(); double gap, last = -1000;
+    /// <param name="most">The longest break between two folders (ms)</param>
+    public Pace(double most = 8) { this.most = most; }
+
+    /// <summary>How long to rest (ms) after a folder that took so long</summary>
+    /// <param name="now">A clock in ms</param>
+    /// <param name="debt">The breaks of this thread, kept until they are worth a rest</param>
+    public int Rest(double took, double now, ref double debt)
+    {
+        lock (door)
+        {
+            if (took <= 50) gap = gap < 0.3 ? 0 : gap * 0.999;
+            else if (now - last > 300) { gap = Math.Min(most, Math.Max(2, gap * 2)); last = now; }
+            debt += gap;
+        }
+        if (debt < 16) return 0;
+        int rest = (int)debt; debt = 0; return rest;
+    }
+}
+
 /// <summary>Walks folders once and keeps the size of every folder somebody will ask about.
 ///
 /// One call answers name, kind and size on the disk for many files at once, so nothing is opened or read. Links and mounted disks are not
@@ -37,6 +66,9 @@ public sealed unsafe class TreeWalker
         public List<string> Shut = new();
     }
     public static readonly HashSet<string> GeneratedNames = new(StringComparer.OrdinalIgnoreCase) { "node_modules", ".next", ".next-e2e", ".turbo", ".venv", "venv" };
+
+    /// <summary>No real folder lies this deep. A copy that ran wild can (folders in folders, thousands of them), and going down all the way would use up the stack and end WinCrew.</summary>
+    public const int Deepest = 400;
 
     /// <summary>A place to start. Every folder down to Keep levels below it is recorded.</summary>
     public readonly struct Root { public readonly string Path; public readonly int Keep; public Root(string path, int keep = 3) { Path = path; Keep = keep; } }
@@ -58,12 +90,14 @@ public sealed unsafe class TreeWalker
     readonly Root[] roots; readonly HashSet<string> interest, skip; readonly long big; readonly int threads; readonly bool gentle;
     readonly object door = new(); readonly Stack<Node> queue = new(); readonly HashSet<long> linked = new(); readonly Result result = new();
     int open, waiting; long walked, seen; volatile bool stopped;
+    readonly Pace pace; readonly Stopwatch clock = Stopwatch.StartNew(); [ThreadStatic] static double debt;
 
     public TreeWalker(IEnumerable<Root> roots, IEnumerable<string>? interest = null, IEnumerable<string>? skip = null, long bigFileBytes = 300_000_000, int threads = 0, bool gentle = true)
     {
         this.roots = roots.ToArray(); this.gentle = gentle; big = bigFileBytes;
         this.interest = new(interest ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase); this.skip = new(skip ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
         this.threads = threads > 0 ? threads : Volume.Turning ? 1 : Math.Min(4, Math.Max(1, Environment.ProcessorCount / 2));
+        pace = new Pace(this.threads == 1 ? 4 : 8);
     }
 
     public long BytesSoFar => Interlocked.Read(ref walked);
@@ -85,7 +119,7 @@ public sealed unsafe class TreeWalker
 
     void Work()
     {
-        Native.GiveWay(gentle);
+        Native.GiveWay(gentle); debt = 0;
         const int size = 128 * 1024;
         byte* buffer = (byte*)Marshal.AllocHGlobal(size);
         try
@@ -121,7 +155,7 @@ public sealed unsafe class TreeWalker
     /// <summary>Everything below one folder. Returns what the caller has to add: nothing once the folder was shared, Finish adds it then.</summary>
     Totals Descend(Step step, byte* buffer, int size, Result local, bool top)
     {
-        if (stopped) return new Totals();
+        if (stopped || step.Depth > Deepest) return new Totals();
         var sum = List(step.Path, step.Linked || step.Made, buffer, size, local, out var folders);
         folders.RemoveAll(n => skip.Contains(step.Path + @"\" + n));
         while (folders.Count > 0)
@@ -183,8 +217,18 @@ public sealed unsafe class TreeWalker
         }
     }
 
-    /// <summary>One folder: the sum of its files, and the names of the folders inside</summary>
+    /// <summary>One folder, and a rest when the disk needs it</summary>
     Totals List(string path, bool links, byte* buffer, int size, Result local, out List<string> folders)
+    {
+        double from = clock.Elapsed.TotalMilliseconds;
+        var sum = Look(path, links, buffer, size, local, out folders);
+        double now = clock.Elapsed.TotalMilliseconds; int rest = gentle ? pace.Rest(now - from, now, ref debt) : 0;
+        if (rest > 0 && !stopped) Thread.Sleep(rest);
+        return sum;
+    }
+
+    /// <summary>One folder: the sum of its files, and the names of the folders inside</summary>
+    Totals Look(string path, bool links, byte* buffer, int size, Result local, out List<string> folders)
     {
         var sum = new Totals(); folders = new();
         using var h = Native.OpenFolder(path);

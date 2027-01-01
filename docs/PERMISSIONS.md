@@ -8,7 +8,7 @@ MacCrew and WinCrew can delete files, and MacCrew can be given Full Disk Access.
 |---|---|
 | The system | They run as you. Everything of the system and of other accounts stays shut, and they never ask for an administrator to read. |
 | A list: [`Privacy.swift`](../Sources/MacCrewCore/Privacy.swift), [`Privacy.cs`](../windows/Core/Privacy.cs) | Places they never enter, allowed or not: passwords and keys, mail, `.ssh` and more; on the Mac also Messages, Safari and cookies, contacts, calendars, health and the search index. They count as "not measured". |
-| The code | Reads names, sizes and dates. No code opens a file it measures, and nothing is sent anywhere: there is no network code in either app. |
+| The code | Reads names, sizes and dates. No code opens a file it measures, and nothing about your computer is sent anywhere. The only network code is the one for [new versions](#new-versions). |
 
 **Mac.** Without Full Disk Access, MacCrew leaves out the folders macOS would ask about one by one (Desktop, Documents, Downloads, other apps' data), so no questions pop up. Caches are still found.
 **Windows** has no such permission: what you may read, every program you start may read. That is why the list and the code matter there.
@@ -56,7 +56,20 @@ To read the exact scripts on the Mac: `MacCrew --lid-script /tmp/flag 1` and `Ma
 
 - `WinCrew.exe` of a release is the file GitHub built and tried for that commit. `MacCrew.dmg` is built and signed on the owner's Mac, because its key must never leave it. The checksums of both are in the [release](https://github.com/hello-mansoo/maccrew/releases/latest).
 - Neither is registered with Apple or Microsoft, which is why both systems ask once. An app you build yourself is not asked about.
-- There is no automatic update, because there is no network code. **Settings and check › New versions** opens the page in your browser.
+
+### New versions
+
+- Once an hour, and when you open the app after that hour, it reads one small file of this project on GitHub, `update.txt`, for the number of the newest version. GitHub sees what it sees of every visitor: your internet address, and on the Mac the version of the app. **Settings and check › Tell me about new versions** turns this off. Then the app uses the network only when you press a button for it.
+- Nothing is fetched or replaced until you press **Update**.
+- What was fetched must be signed like the one you have. On the Mac that is the signature of the app, the same one its permissions hang on. On Windows `update.txt` holds a signature of `WinCrew.exe`, and the key to check it is in the app ([`Updates.swift`](../Sources/MacCrewCore/Updates.swift), [`Updates.cs`](../windows/Core/Updates.cs)). Both private keys are on the owner's Mac only, so somebody who got into the GitHub account could still not hand you another program this way. An older version under a newer name is refused too.
+
+## When you report a problem
+
+Nothing is sent by itself. **Report** opens a mail to contact@teddy-kim.com in your own mail app, and it goes out only when you press send. If no mail app opens, **Copy the text** puts the same text on the clipboard.
+
+- In it: what went wrong, the version of the app and of the system, the kind of processor, memory and free space, and the last errors.
+- Not in it: names of files, folders, disks and accounts. They are replaced by `…` before anything is written down ([`Problems.swift`](../Sources/MacCrewCore/Problems.swift), [`Problems.cs`](../windows/Core/Problems.cs)).
+- The errors are kept in `errors.log` beside `cleanup-log.jsonl`. Each of the two files holds the newest 200 lines and never grows beyond that.
 
 ## Where it ends
 

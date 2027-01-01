@@ -2,20 +2,22 @@ import AppKit
 import Combine
 import MacCrewCore
 import SwiftUI
+import UserNotifications
 
-@MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindowDelegate {
+@MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindowDelegate, UNUserNotificationCenterDelegate {
     let model: Model
     private var item: NSStatusItem?
-    private let popover = NSPopover()
-    private var window: NSWindow?
+    let popover = NSPopover()
+    private(set) var window: NSWindow?
     private var closedAt = Date.distantPast
 
     init(model: Model) { self.model = model }
 
     func applicationDidFinishLaunching(_ n: Notification) {
-        if !model.demo && Install.offer() { exit(0) }
+        let cost = CommandLine.arguments.contains("--cost")
+        if !model.demo && !cost && Install.offer() { exit(0) }
         // One MacCrew is enough: two icons confuse, and two would both look after the lid. The one already running shows its window.
-        if !model.demo, let other = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "").first(where: { $0.processIdentifier != getpid() && $0.activationPolicy != .prohibited }), let url = other.bundleURL {
+        if !model.demo, !cost, let other = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "").first(where: { $0.processIdentifier != getpid() && $0.activationPolicy != .prohibited }), let url = other.bundleURL {
             NSWorkspace.shared.openApplication(at: url, configuration: .init()) { _, _ in DispatchQueue.main.async { exit(0) } }
             return
         }
@@ -26,12 +28,16 @@ import SwiftUI
         host.sizingOptions = .preferredContentSize
         popover.contentViewController = host
         model.changed = { [weak self] in self?.drawIcon() }
+        model.watched = { [weak self] in self?.popover.isShown == true || self?.window?.isVisible == true }
+        if !model.demo { UNUserNotificationCenter.current().delegate = self }
         drawIcon()
+        if CommandLine.arguments.contains("--updated") { model.updateStep = .updated }
         // Opened by macOS at login: stay in the menu bar. Opened by a person: show the window, icon or no icon.
         let event = NSAppleEventManager.shared().currentAppleEvent
         let atLogin = event?.eventID == kAEOpenApplication && event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
         if !atLogin && !CommandLine.arguments.contains("--quiet") { showWindow() }
         if CommandLine.arguments.contains("--try") { Task { await tryOut() } }
+        if cost { Task { await Cost.run(self) } }
     }
 
     /// `MacCrew --try`: the real icon, panel and window with the made-up Mac. `--mouse` moves the real mouse to click, so not on a Mac in use.
@@ -93,6 +99,11 @@ import SwiftUI
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
     func applicationWillTerminate(_ n: Notification) { if !model.demo { LidAwake.turnOff() } }
 
+    /// A click on a message opens the window
+    nonisolated func userNotificationCenter(_ c: UNUserNotificationCenter, didReceive r: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
+        DispatchQueue.main.async { MainActor.assumeIsolated { self.showWindow() } }; done()
+    }
+
     // MARK: menu bar
 
     private func drawIcon() {
@@ -135,7 +146,7 @@ import SwiftUI
         return out
     }
 
-    @objc private func clicked() {
+    @objc func clicked() {
         if NSApp.currentEvent?.type == .rightMouseUp || NSApp.currentEvent?.modifierFlags.contains(.control) == true { return showMenu() }
         // A click on the icon closes an open popover first; the same click must not open it again
         if popover.isShown { popover.performClose(nil); return }

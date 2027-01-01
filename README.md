@@ -23,7 +23,7 @@ macOS 15 or newer, Apple silicon or Intel.
 1. **[Download MacCrew.dmg](https://github.com/hello-mansoo/maccrew/releases/latest/download/MacCrew.dmg)**, open it, and drag the alpaca onto the **Applications** folder.
 2. Open **MacCrew** in Applications. The first time, macOS says *“MacCrew” Not Opened*. Press **Done** (not *Move to Trash*).
 3. Open **System Settings › Privacy & Security**, scroll down to *Security*, press **Open Anyway** and enter the password of your Mac. The button stays there for about an hour after step 2.
-4. The alpaca now sits in the menu bar at the top right. macOS does not ask again until you download a newer version.
+4. The alpaca now sits in the menu bar at the top right. macOS does not ask again.
 
 <details><summary>Rather one line in Terminal, without the question of step 2?</summary>
 
@@ -31,8 +31,7 @@ macOS 15 or newer, Apple silicon or Intel.
 curl -fsSL https://raw.githubusercontent.com/hello-mansoo/maccrew/main/scripts/get.sh | sh
 ```
 
-[What it does](scripts/get.sh): downloads the same file, puts MacCrew into Applications and opens it. The same line updates it later.
-</details>
+[What it does](scripts/get.sh): downloads the same file, puts MacCrew into Applications and opens it. </details>
 
 ### Windows
 
@@ -53,7 +52,8 @@ Because nobody has paid Apple or Microsoft to vouch for this app. It says nothin
 
 | To | Mac | Windows |
 |---|---|---|
-| Update | Download again and drag it over the old one; steps 2 and 3 once more. The line for Terminal needs neither | Download again, open it, press **Replace** |
+| Update | Press **Update** when MacCrew says that a new version is out. It fetches it, replaces itself and opens again. No warning, no password | The same button in WinCrew |
+| Say that something is wrong | Press **Report** beside the message, or **Settings and check › Report a problem**. Your mail app opens with everything filled in ([what is in it](docs/PERMISSIONS.md#when-you-report-a-problem)); you read it and press send | The same button in WinCrew |
 | Open at login | **Settings and check › Open at login** | Ticked when you install; the same switch in **Settings and check** |
 | See large files everywhere | **System Settings › Privacy & Security › Full Disk Access** → turn on **MacCrew** ([what it may do with it](docs/PERMISSIONS.md)) | Nothing to do |
 | Remove | Turn off *Open at login* and *Stay awake*, quit it (right click on the icon), then move it from Applications to the Trash | **Settings › Apps › WinCrew › Uninstall** |
@@ -227,14 +227,22 @@ Useful from a terminal, all read-only: `--scan`, `--battery`, `--check`. The pro
 
 ## It should not drain the battery either
 
-Neither app polls. The system tells them when the lid or the power source changes. One timer runs every ten minutes, and the system may shift it to run together with others.
+Neither app polls. The system tells them when the lid or the power source changes. One timer runs every ten minutes, and the system may shift it to run together with others. Every sixth time it also reads the number of the newest version from GitHub: about 0.05 s of CPU. A computer that sleeps is not woken for it.
 
-| | Left alone | Memory | Download |
-|---|---|---|---|
-| MacCrew, M1 MacBook Air, window open | 0.03 s of CPU in 45 s | 17 MB | 2 MB |
-| WinCrew, Windows 11 and Server 2022 and 2025 | 0 ms of CPU in 60 s | 4 to 6 MB in use, 35 to 61 MB set aside | 0.5 MB |
+What everything costs is tried with every change, on GitHub's machines (`--cost`: each thing many times over, then a look at what has piled up):
 
-Reading the whole disk is the one heavy thing (about 75 seconds of CPU for 440 GB on the Mac). It runs at low priority, once a day at most by itself, and only while plugged in, except for the very first time. The Windows numbers come from GitHub's machines and are measured again with every change.
+| | WinCrew: Windows 11 on ARM, Server 2022 and 2025 | MacCrew: macOS 26 |
+|---|---|---|
+| Left alone | 0 to 16 ms of CPU in 15 s, nothing read or written | 32 ms of CPU in 15 s, nothing read or written |
+| The ten-minute clock, a month of it (4,320 times) | 1 to 2 ms of CPU each | 3 ms of CPU each |
+| Panel opened and closed 50 times, window 30 times, 300 changes of page | the screen never stood still for more than 0.26 s | never for more than 0.11 s |
+| Afterwards | memory +5 to +6 MB, as many open handles as before | +3 MB, as many open files as before |
+| Its own files | settings, the last result, two lists of at most 200 lines | the same |
+| Download | 0.6 MB | 2 MB |
+
+The first opening after a start takes longer, one to two seconds on those machines, because the system loads what draws the window.
+
+Reading the whole disk is the one heavy thing (about 75 seconds of CPU for 440 GB on the Mac). It runs at low priority, once a day at most by itself, and only while plugged in, except for the very first time. On a slow disk WinCrew also takes short rests, so that other programs do not wait for it; it needs longer then. What was not tried: an old hard disk with moving parts.
 
 ## Contributing
 

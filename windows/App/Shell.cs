@@ -80,7 +80,7 @@ public sealed class Shell
         Tray.Clicked += TogglePanel; Tray.MenuAsked += ShowMenu; Tray.ShowAsked += ShowWindow; Tray.QuitAsked += Quit;
         Tray.TenMinutes += model.TenMinutes; Tray.PowerChanged += model.PowerChanged; Tray.Ending += model.Ending;
         Tray.ThemeChanged += () => { UI.Dark = UI.AppsDark; Window?.Retheme(); Panel?.Retheme(); DrawIcon(); };
-        model.IconChanged += DrawIcon; model.Tell = Tray.Tell;
+        model.IconChanged += DrawIcon; model.Tell = Tray.Tell; model.Watched = () => Window is { IsVisible: true } || Panel is { IsVisible: true };
         DrawIcon();
     }
 
@@ -129,7 +129,9 @@ public sealed class Shell
         if ((DateTime.UtcNow - panelClosed).TotalMilliseconds < 300) return;
         if (Panel == null)
         {
-            Panel = new Sheet(() => new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Content = Pages.Popover(Model, ShowWindow) }, Model)
+            // One for all drawings: a row that opens must not send the list back to its top
+            var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
+            Panel = new Sheet(() => { scroll.Content = Pages.Popover(Model, ShowWindow); return scroll; }, Model)
             { WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, Topmost = true, SizeToContent = SizeToContent.WidthAndHeight, WindowStartupLocation = WindowStartupLocation.Manual, Left = -10000, Top = -10000, BorderBrush = UI.B("border"), BorderThickness = new Thickness(1) };
             Panel.Deactivated += (_, _) => HidePanel();
             Panel.SizeChanged += (_, _) => PlacePanel();

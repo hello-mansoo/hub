@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Windows;
 using System.Windows.Threading;
 
 namespace Crew;
@@ -21,6 +22,11 @@ public sealed class Prefs
     public bool ShowIcon { get; set; } = true;
     public bool? English { get; set; }
     public string? CheckedSystem { get; set; }
+    /// <summary>The newest version, as of the last look</summary>
+    public string? Newest { get; set; }
+    /// <summary>The version the person was told about</summary>
+    public string? ToldNew { get; set; }
+    public bool TellNew { get; set; } = true;
     /// <summary>Say so when a program that was turned off runs again</summary>
     public bool Watch { get; set; } = true;
     /// <summary>Turned off here (program files); running anyway means something started them</summary>
@@ -46,6 +52,10 @@ public sealed class Model
     public HashSet<string> Ticked = new();
     public readonly HashSet<string> Kept, LeftOut;
     public bool Confirming;
+    DateTime asked;
+    public void Ask() { Confirming = true; asked = DateTime.UtcNow; Draw(); }
+    /// <summary>How many of the chosen things are done, for the line that says so</summary>
+    public int CleanStep, CleanTotal;
     public Words? Cleaning;
     public CleanSummary? Outcome;
     public HashSet<string> Running = new(StringComparer.OrdinalIgnoreCase);
@@ -72,6 +82,18 @@ public sealed class Model
     public Dictionary<string, bool> ToolOn = new();
     public List<string> ToolProblems = new();
     public string? ProgramNote;
+    // problems
+    public sealed class Trouble { public Words Topic = new Words(""); public string Text = ""; public bool Crash; }
+    public enum Told { None, Opened, Copied }
+    public Trouble? Wrong;
+    public Told Reported;
+    // new versions
+    public enum UpdateStep { Idle, Looking, Current, Fetching, Failed, Updated }
+    public UpdateStep Updating;
+    public string? UpdateProblem;
+    DateTime? triedForNew;
+    /// <summary>Is a window or the panel open?</summary>
+    public Func<bool> Watched = () => false;
     // settings
     public bool AtLogin, Checking;
     public List<Check> Checks = new();
@@ -100,6 +122,7 @@ public sealed class Model
         if (LidAwake.Orphaned) LidAwake.Restore();
         if (Json.Read<DiskReport>(ReportFile) is { } old) Take(old);
         AtLogin = Startup.OpensAtLogin;
+        if (Problems.Crash() is { } c) Wrong = new Trouble { Topic = new Words("갑자기 꺼짐", "Crash"), Text = c, Crash = true };
         Tick();
     }
 
@@ -130,15 +153,19 @@ public sealed class Model
     {
         if (Demo) return;
         Running = Crew.Programs.RunningFiles();
-        Tick(); RefreshPrograms(); LookAtUse(); Draw();
+        // News of a while ago would stand where the button belongs
+        if (Outcome is { } o && (DateTime.UtcNow - o.At).TotalSeconds > 60) Outcome = null;
+        Tick(); RefreshPrograms(); LookAtUse(); LookForNew(); Draw();
         // Measuring reads a million names. On battery a person decides when to do it again.
-        if (Report == null || Report.Partial || (DateTime.UtcNow - Report.At).TotalDays > 1 && !Power.OnBattery) Scan();
+        // What could not be measured is not tried again with every opening, but an hour later, or when a person asks.
+        if ((Report == null || Report.Partial || (DateTime.UtcNow - Report.At).TotalDays > 1 && !Power.OnBattery) && (DateTime.UtcNow - triedToMeasure).TotalHours > 1) Scan();
     }
 
+    DateTime triedToMeasure;
     public async void Scan()
     {
         if (Progress != null || Demo) return;
-        Progress = 0; Draw();
+        Progress = 0; triedToMeasure = DateTime.UtcNow; Draw();
         bool first = Report == null; var kept = Kept.ToList();
         var w = walker = await Task.Run(() => Scanner.Full()); double used = Math.Max(1, Volume.Now() is var v ? v.Total - v.Free : 1);
         var watch = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
@@ -168,6 +195,7 @@ public sealed class Model
     /// <summary>Some of it ticked → all of it → nothing</summary>
     public void Toggle(DiskItem i)
     {
+        Outcome = null;
         var some = i.Pieces.Where(p => LeftOut.Contains(p.Id)).Select(p => p.Id).ToList();
         if (!Ticked.Contains(i.Id)) { Ticked.Add(i.Id); if (some.Count == i.Pieces.Count) LeftOut.ExceptWith(some); }
         else if (some.Count == 0) Ticked.Remove(i.Id);
@@ -176,6 +204,7 @@ public sealed class Model
     }
     public void Toggle(Piece p, DiskItem of)
     {
+        Outcome = null;
         if (IsOn(p, of)) LeftOut.Add(p.Id);
         else if (Ticked.Contains(of.Id)) LeftOut.Remove(p.Id);
         else { LeftOut.UnionWith(of.Pieces.Select(x => x.Id)); LeftOut.Remove(p.Id); Ticked.Add(of.Id); }
@@ -191,12 +220,15 @@ public sealed class Model
 
     public async void Clean(List<DiskItem> items)
     {
+        // The second press of a double click is not an answer
+        if (Confirming && (DateTime.UtcNow - asked).TotalMilliseconds < 350) return;
         Confirming = false;
         if (Cleaning != null || items.Count == 0) return;
-        Cleaning = items[0].Title; Draw();
+        Cleaning = items[0].Title; Outcome = null; CleanStep = 1; CleanTotal = items.Count; Draw();
         if (Demo) { await Task.Delay(1200); Crew.Demo.Finish(this, items); return; }
-        var s = await Task.Run(() => new Cleaner(log: Paths.Support + @"\cleanup-log.jsonl").Clean(items, i => ui.BeginInvoke(new Action(() => { Cleaning = i.Title; Draw(); }))));
+        var s = await Work.Quietly(() => new Cleaner(log: Paths.Support + @"\cleanup-log.jsonl").Clean(items, i => ui.BeginInvoke(new Action(() => { Cleaning = i.Title; CleanStep = items.FindIndex(x => x.Id == i.Id) + 1; Draw(); }))));
         Cleaning = null; Outcome = s;
+        if (s.Results.FirstOrDefault(r => r.Message.En.Contains("could not be")) is { } stayed) Fail(new Words("디스크 정리", "Clean up"), $"{stayed.Title.Text}: {stayed.Message.Text}");
         var gone = new HashSet<string>(s.Results.Where(r => r.Ok).Select(r => r.Id));
         Report!.Items.RemoveAll(i => gone.Contains(i.Id)); Report.Free = s.FreeAfter;
         Draw(); IconChanged?.Invoke();
@@ -228,7 +260,7 @@ public sealed class Model
         if (Demo) { LidOn = on; Until = until; Draw(); IconChanged?.Invoke(); return; }
         AwakeBusy = true; Draw();
         var failure = await Task.Run(() => { try { return on ? LidAwake.TurnOn(until, self) : LidAwake.Restore() ? null : new Words("윈도우가 설정을 되돌리지 못했습니다. 한 번 더 꺼 보세요", "Windows did not take the setting back. Turn it off once more"); } catch (Exception x) { return new Words(x.Message); } });
-        AwakeBusy = false; if (failure != null || !limit) AwakeNote = failure?.Text; LidOn = failure == null ? on : LidAwake.Current != null; Until = LidOn ? until : null;
+        AwakeBusy = false; if (failure != null || !limit) AwakeNote = failure?.Text; if (failure != null) Fail(new Words("깨어 있기", "Stay awake"), failure.Text); LidOn = failure == null ? on : LidAwake.Current != null; Until = !LidOn ? null : on ? until : Until;  // not taken back yet: the end stays, for the next try
         // The lid was closed long ago, so Windows would not notice it any more
         if (limit && !LidOn && lidClosed && LidAwake.LidAction(!Power.OnBattery) is { } act and (1 or 2)) Native.Rest(act == 2);
         Plan(); Draw(); IconChanged?.Invoke();
@@ -241,12 +273,12 @@ public sealed class Model
     }
     public void SetScreen(bool on) { if (!Demo) screen.Set(on); ScreenOn = Demo ? on : screen.On; Draw(); IconChanged?.Invoke(); }
 
-    /// <summary>One clock for the end, only while there is one</summary>
+    /// <summary>One clock for the end, only while there is one. When Windows did not take the setting back, it is tried again every ten minutes, never at once.</summary>
     void Plan()
     {
         end?.Stop(); end = null;
         if (!LidOn || Until is not { } at || Demo) return;
-        end = new DispatcherTimer { Interval = at > DateTime.UtcNow ? at - DateTime.UtcNow : TimeSpan.FromSeconds(1) };
+        end = new DispatcherTimer { Interval = at > DateTime.UtcNow ? at - DateTime.UtcNow + TimeSpan.FromSeconds(1) : TimeSpan.FromMinutes(10) };
         end.Tick += (_, _) => Tick(); end.Start();
     }
 
@@ -271,9 +303,10 @@ public sealed class Model
     }
 
     /// <summary>The only clock WinCrew has. Windows joins it with others, and it takes a few milliseconds.</summary>
-    public async void TenMinutes()
+    public async void TenMinutes() => await Clock();
+    public async Task Clock()
     {
-        Tick(); IconChanged?.Invoke();
+        Tick(); IconChanged?.Invoke(); LookForNew();
         if (!Prefs.Watch || Prefs.TurnedOff.Count == 0) return;
         var off = Prefs.TurnedOff.ToList(); var visiting = Visits.Where(v => v.Value > DateTime.UtcNow).Select(v => v.Key).ToList();
         var back = await Task.Run(() => Crew.Programs.Read().Select(p => p.Path).Where(p => off.Contains(p, StringComparer.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).Select(p => (Path: p, About: Crew.Programs.Describe(p))).Where(x => !visiting.Contains(Crew.Programs.Key(x.Path, x.About))).ToList());
@@ -309,7 +342,7 @@ public sealed class Model
         if (Demo) { foreach (var s in u.Starters) s.On = on && minutes == 0; u.Pids = on ? new() { 1 } : new(); if (!on) { u.Cpu = 0; u.Now = 0; Prefs.TurnedOff.AddRange(u.Files); } if (minutes > 0) Visits[u.Id] = DateTime.UtcNow.AddMinutes(minutes); else Visits.Remove(u.Id); Draw(); return; }
         Turning = u.Id; TurnNote = null; Draw();
         var failure = await Task.Run(() => { try { return Crew.Switch.Do(Crew.Switch.OrderFor(u, on, minutes), self); } catch (Exception x) { return new Words(x.Message); } });
-        Turning = null; TurnNote = failure == Crew.Switch.Cancelled ? null : failure;
+        Turning = null; TurnNote = failure == Crew.Switch.Cancelled ? null : failure; if (TurnNote is { } why) Fail(new Words("배터리", "Battery"), why.Text);
         if (failure == null || failure == Crew.Switch.StillHere)
         {
             Prefs.TurnedOff.RemoveAll(f => u.Files.Contains(f));
@@ -354,14 +387,14 @@ public sealed class Model
             try { if (!Startup.NeedsAdmin(s)) { Startup.Set(s, on); return null; } } catch (UnauthorizedAccessException) { } catch (Exception x) { return new Words(x.Message); }
             return Crew.Switch.Only(s, on, self);
         });
-        Turning = null; ProgramNote = said == Crew.Switch.Cancelled ? null : said?.Text; RefreshPrograms(); Draw();
+        Turning = null; ProgramNote = said == Crew.Switch.Cancelled ? null : said?.Text; if (ProgramNote is { } why) Fail(new Words("프로그램", "Programs"), why); RefreshPrograms(); Draw();
     }
     public void Launch(Starter s) => Act(() => Startup.Launch(s));
     public void SetTool(Tool t, bool on) => Act(() => { var r = Crew.Tools.Go((on ? t.Start : t.Stop)!); if (!r.Ok) throw new InvalidOperationException((r.Err.Length > 0 ? r.Err : r.Out).Trim()); });
     async void Act(Action work)
     {
         if (Demo) return;
-        ProgramNote = await Task.Run(() => { try { work(); return null; } catch (Exception x) { return x.Message; } });
+        ProgramNote = await Task.Run(() => { try { work(); return null; } catch (Exception x) { return x.Message; } }); if (ProgramNote is { } why) Fail(new Words("프로그램", "Programs"), why);
         await Task.Delay(900); RefreshPrograms(); Draw();
     }
     /// <summary>A page, a file or a folder, with the program Windows has for it</summary>
@@ -376,6 +409,69 @@ public sealed class Model
     public void SetLogin(bool on) { if (!Demo) Startup.OpenAtLogin(on, self); AtLogin = on; Draw(); }
     public void SetIcon(bool on) { Prefs.ShowIcon = on; Save(); Draw(); IconChanged?.Invoke(); }
     public void SetEnglish(bool on) { Words.English = on; Prefs.English = on; Save(); Draw(); IconChanged?.Invoke(); }
+
+    // ------------------------------------------------------------ problems
+
+    /// <summary>Written down, and shown with a button to report it</summary>
+    public void Fail(Words topic, string text)
+    {
+        if (Demo) return;
+        Problems.Note(topic.En, text); Wrong = new Trouble { Topic = topic, Text = text }; Reported = Told.None; Draw();
+    }
+    /// <summary>No network is nothing to report</summary>
+    void NotUpdated(Exception x) { if (x is System.Net.WebException) Problems.Note("New versions", x.Message); else Fail(new Words("새 버전", "New versions"), x.Message); }
+    /// <summary>Opens a mail with everything in it; the person reads it and sends it</summary>
+    public void SendReport(bool copy = false)
+    {
+        if (!Demo)
+        {
+            var m = Problems.Write(Wrong?.Topic, Wrong?.Text ?? "");
+            if (!copy) try { Process.Start(new ProcessStartInfo(m.Url) { UseShellExecute = true })?.Dispose(); } catch (Exception) { copy = true; }  // no mail program here
+            // Text that is copied has no limit, so it holds all the lines there are
+            if (copy) { m = Problems.Write(Wrong?.Topic, Wrong?.Text ?? "", limit: 60_000); try { Clipboard.SetText(m.Subject + "\r\n\r\n" + m.Body.Replace("\n", "\r\n")); } catch (Exception x) { Log(x); } }
+        }
+        Reported = copy ? Told.Copied : Told.Opened; Draw();
+    }
+
+    // ------------------------------------------------------------ new versions
+
+    public string? Newer => Prefs.Newest is { } v && Updates.Newer(v, Shared.Version) ? v : null;
+    /// <summary>Asked by the person; or because WinCrew was opened or its clock came round: then at most once an hour, and silent when there is no network</summary>
+    public async void LookForNew(bool asked = false)
+    {
+        if (Demo || Updating is UpdateStep.Looking or UpdateStep.Fetching) return;
+        if (!asked && (!Prefs.TellNew || Updates.Soon(triedForNew, DateTime.UtcNow))) return;
+        triedForNew = DateTime.UtcNow;
+        var was = Updating; Updating = UpdateStep.Looking; if (asked) Draw();
+        try { Prefs.Newest = (await Task.Run(Updates.Latest)).Version; Save(); Updating = was == UpdateStep.Updated ? was : asked && Newer == null ? UpdateStep.Current : UpdateStep.Idle; if (!asked) SayNew(); }
+        catch (Exception x) { Updating = asked ? UpdateStep.Failed : was; if (asked) { UpdateProblem = x.Message; NotUpdated(x); } }
+        Draw();
+        // The network brought parts of Windows into memory that are of no use for the next hour
+        if (!Watched()) Native.Trim();
+    }
+    /// <summary>Once for each version, and only when nobody is looking at WinCrew: on its screens there is a note already</summary>
+    void SayNew()
+    {
+        if (Newer is not { } v || Prefs.ToldNew == v) return;
+        Prefs.ToldNew = v; Save();
+        if (!Watched()) Tell(T($"새 버전이 나왔습니다: {v}", $"A new version is out: {v}"), T("눌러서 열고 ‘업데이트’를 누르세요", "Click to open it, then press Update"));
+    }
+    public void ShowChanges(string v) { if (!Demo) Go(Updates.Changes(v)); }
+    public async void Update()
+    {
+        if (Demo || Cleaning != null || Updating == UpdateStep.Fetching) return;
+        Updating = UpdateStep.Fetching; Draw();
+        try
+        {
+            // By now there may be one that is newer still
+            var (version, signature) = await Task.Run(Updates.Latest); Prefs.Newest = version; Save();
+            if (Newer == null) Updating = UpdateStep.Current;
+            else await Task.Run(() => Updates.Start(Updates.Fetch(version, signature)));  // it asks this one to end
+        }
+        catch (Exception x) { Updating = UpdateStep.Failed; UpdateProblem = x.Message; NotUpdated(x); }
+        Draw();
+    }
+
     /// <summary>Windows changed since everything was last tried</summary>
     public bool SystemChanged => !Demo && Prefs.CheckedSystem is { } s && s.Split('(')[0] != SelfCheck.System.Split('(')[0];
     public async void Check()
@@ -383,11 +479,12 @@ public sealed class Model
         if (Checking) return;
         Checking = true; Draw();
         try { Checks = await Task.Run(SelfCheck.Go); } catch (Exception x) { Log(x); }
+        if (Checks.Where(c => c.Result == CheckResult.Bad).Select(c => $"{c.Name.Text}: {c.Note.Text}").ToList() is { Count: > 0 } bad) Fail(new Words("점검", "Check"), string.Join("\n", bad));
         Checking = false; Prefs.CheckedSystem = SelfCheck.System; Save(); Draw();
     }
 
     public void Ending() { walker?.Cancel(); if (!Demo && LidAwake.Current != null) LidAwake.Restore(); }
 
     /// <summary>What went wrong, for somebody who wants to report it. Stays on this PC.</summary>
-    public static void Log(Exception x) { try { File.AppendAllText(Paths.Support + @"\errors.log", $"{DateTime.Now:s} {Shared.Version} {x}\r\n"); } catch (Exception) { } }
+    public static void Log(Exception x) => Problems.Note("code", x.ToString());
 }

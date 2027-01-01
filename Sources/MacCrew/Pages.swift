@@ -29,7 +29,8 @@ struct WindowView: View {
             }.padding(.horizontal, 12).padding(.top, 44).padding(.bottom, 14).frame(width: 226).background(UI.surface)
             Rectangle().fill(UI.border).frame(width: 1)
             ScrollView {
-                Group {
+                VStack(alignment: .leading, spacing: 14) {
+                    TroubleNote()
                     switch model.page {
                     case .home: HomePage()
                     case .disk: DiskPage()
@@ -82,16 +83,18 @@ struct HomePage: View {
                 }.frame(maxWidth: .infinity, alignment: .leading)
                 Alpaca(name: model.lidOn ? "awake" : "broom", width: 168)
             }.padding(.horizontal, 24).padding(.vertical, 20).background { UI.surface; Dots() }.clipShape(RoundedRectangle(cornerRadius: 20)).overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(UI.border))
+            UpdateNote()
             if model.systemChanged { SystemChangedNote() }
-            OutcomeNote()
             if let r = model.report {
                 Card {
                     VStack(alignment: .leading, spacing: 0) {
                         HStack { Text(t("디스크", "Disk")).font(UI.title).foregroundStyle(UI.text); Spacer(); ScanLine() }.padding(.bottom, 12)
                         DiskBar(report: r).padding(.bottom, 14)
                         Text(t("지워도 되는 캐시와 남은 파일", "Caches and leftovers that may go")).font(UI.captionBold).foregroundStyle(UI.muted).padding(.bottom, 6)
-                        ForEach(safe.prefix(4)) { i in Line(); ItemRow(item: i, compact: true) }
-                        HStack { Button(t("모두 보기", "See all")) { model.page = .disk }.buttonStyle(QuietButton()); CleanBar(items: model.chosenSafe) }.padding(.top, 10)
+                        if safe.isEmpty { Text(t("지금 지울 것이 없습니다", "Nothing to delete right now")).font(UI.body).foregroundStyle(UI.muted).padding(.vertical, 8) }
+                        ItemList(items: safe)
+                        if !safe.isEmpty || model.cleaning != nil || model.outcome != nil { CleanBar(items: model.chosenSafe, wide: true).padding(.top, 8) }
+                        LargeFilesLink().padding(.top, 12)
                     }
                 }
             } else { EmptyDisk() }
@@ -192,7 +195,7 @@ struct ProgramsPage: View {
                     ForEach(model.barApps) { app in
                         if app != model.barApps.first { Line() }
                         HStack(spacing: 11) {
-                            Image(nsImage: model.demo ? UI.image("icon") : NSWorkspace.shared.icon(forFile: app.url.path)).resizable().frame(width: 24, height: 24)
+                            Group { if model.demo { Image(nsImage: UI.image("icon")).resizable() } else { AppIcon(path: app.url.path) } }.frame(width: 24, height: 24)
                             Text(app.name).font(UI.bodyBold).foregroundStyle(UI.text); Spacer()
                             Switch(on: app.running, name: app.name) { model.setBarApp(app, $0) }
                         }.padding(.vertical, 8)
@@ -234,8 +237,78 @@ struct SystemChangedNote: View {
     }
 }
 
+/// Something went wrong: what, and a button that puts it into a mail
+struct TroubleNote: View {
+    @EnvironmentObject var model: Model
+    var body: some View {
+        if let r = model.reported {
+            HStack(spacing: 9) {
+                Image(systemName: "envelope").foregroundStyle(UI.accentText)
+                Text(r == .copied ? t("복사했습니다. 이 주소로 보내 주세요: \(Shared.contact)", "Copied. Send it to \(Shared.contact)") : t("메일 창을 열었습니다. 안 열리면 복사해서 이 주소로 보내 주세요: \(Shared.contact)", "A mail is open. If not, copy the text and send it to \(Shared.contact)"))
+                    .font(UI.body).foregroundStyle(UI.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                if r == .opened { Button(t("내용 복사하기", "Copy the text")) { model.report(copy: true) }.buttonStyle(QuietButton()) }
+                close { model.reported = nil; model.trouble = nil }
+            }.padding(12).background(UI.accentSoft, in: RoundedRectangle(cornerRadius: 12))
+        } else if let p = model.trouble {
+            HStack(spacing: 9) {
+                Image(systemName: "exclamationmark.circle.fill").foregroundStyle(UI.orange)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(p.crash ? t("지난번에 MacCrew가 갑자기 꺼졌습니다", "MacCrew ended by itself last time") : t("문제가 생겼습니다: \(p.topic.text)", "Something went wrong: \(p.topic.text)")).font(UI.bodyBold).foregroundStyle(UI.text)
+                    Text(p.crash ? t("어디서 꺼졌는지 적어 두었습니다. 알려 주시면 고칠 수 있습니다", "Where it happened is written down. Report it and it can be fixed") : p.text).font(UI.caption).foregroundStyle(UI.muted).lineLimit(3)
+                }.fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                Button(t("문제 알리기", "Report")) { model.report() }.buttonStyle(QuietButton(tone: UI.accentText))
+                close { model.trouble = nil }
+            }.padding(12).background(UI.tintOrange, in: RoundedRectangle(cornerRadius: 12))
+        }
+    }
+    private func close(_ act: @escaping () -> Void) -> some View { Button(action: act) { Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(UI.muted) }.buttonStyle(.plain).accessibilityLabel(t("닫기", "Close")) }
+}
+
+/// A newer MacCrew is out, or has just taken the place of the older one
+struct UpdateNote: View {
+    @EnvironmentObject var model: Model
+    /// In the panel of the menu bar there is room for one button only
+    var narrow = false
+    var body: some View {
+        if model.updateStep == .updated {
+            HStack(spacing: 9) {
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(UI.green)
+                Text(t("업데이트했습니다. 지금 버전은 \(Updates.version)입니다", "Updated. This is \(Updates.version)")).font(UI.bodyBold).foregroundStyle(UI.text).frame(maxWidth: .infinity, alignment: .leading)
+                if !narrow { Button(t("바뀐 점", "What is new")) { model.showChanges(Updates.version) }.buttonStyle(QuietButton()) }
+                Button { model.updateStep = .idle } label: { Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(UI.muted) }.buttonStyle(.plain).accessibilityLabel(t("닫기", "Close"))
+            }.padding(12).background(UI.tintGreen, in: RoundedRectangle(cornerRadius: 12))
+        } else if let v = model.newer {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(t("새 버전이 나왔습니다: \(v)", "A new version is out: \(v)")).font(UI.bodyBold).foregroundStyle(UI.text).fixedSize(horizontal: false, vertical: true)
+                    Text(line).font(UI.caption).foregroundStyle(UI.muted).fixedSize(horizontal: false, vertical: true)
+                }.frame(maxWidth: .infinity, alignment: .leading)
+                if !narrow { Button(t("바뀐 점", "What is new")) { model.showChanges(v) }.buttonStyle(QuietButton()) }
+                UpdateButton()
+            }.padding(12).background(UI.accentSoft, in: RoundedRectangle(cornerRadius: 12))
+        }
+    }
+    private var line: String {
+        if case .failed(let why) = model.updateStep { return why }
+        if model.updateStep == .fetching { return t("받고 있습니다. 곧 새 버전으로 다시 열립니다", "On its way. The new version opens in a moment") }
+        return model.lidOn || model.screenOn ? t("받아서 바꾸고 다시 엽니다. 깨어 있기는 꺼지니 다시 켜세요", "Fetches it, replaces this one and opens again. Stay awake goes off: turn it on again")
+            : t("받아서 바꾸고 다시 엽니다. 설정은 그대로 남습니다", "Fetches it, replaces this one and opens again. Your settings stay")
+    }
+}
+struct UpdateButton: View {
+    @EnvironmentObject var model: Model
+    var body: some View {
+        Button(model.updateStep == .fetching ? t("받는 중", "Fetching") : t("업데이트", "Update")) { model.update() }.buttonStyle(PrimaryButton()).disabled(model.updateStep == .fetching || model.cleaning != nil)
+    }
+}
+
 struct SettingsPage: View {
     @EnvironmentObject var model: Model
+    private var about: String {
+        if let v = model.newer { return t("새 버전이 나왔습니다: \(v)", "A new version is out: \(v)") }
+        if case .failed(let why) = model.updateStep { return why }
+        return model.updateStep == .current ? t("지금 버전은 \(Updates.version)이고, 가장 새 버전입니다", "This is \(Updates.version), the newest one") : t("지금 버전은 \(Updates.version)입니다", "This is \(Updates.version)")
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             PageHead(t("설정과 점검", "Settings and check"), "MacCrew \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") · macOS \(SelfCheck.system)") { EmptyView() }
@@ -249,8 +322,17 @@ struct SettingsPage: View {
                     Line()
                     Row(title: t("언어", "Language"), icon: "globe") { Segments(options: [(false, "한국어"), (true, "English")], value: $model.english) }
                     Line()
-                    Row(title: t("새 버전", "New versions"), note: t("지금 버전은 \(Shared.version)입니다. 새로 받은 파일을 열면 바꿀지 묻습니다", "This is \(Shared.version). Open a newer download and it offers to replace this one"), icon: "arrow.down.circle") {
-                        Button(t("받는 곳 열기", "Open the page")) { NSWorkspace.shared.open(URL(string: Shared.page + "#install")!) }.buttonStyle(QuietButton())
+                    Row(title: t("새 버전", "New versions"), note: about, icon: "arrow.down.circle") {
+                        if case .failed = model.updateStep { Button(t("받는 곳 열기", "Open the page")) { NSWorkspace.shared.open(URL(string: Shared.page + "#install")!) }.buttonStyle(QuietButton()) }
+                        if model.newer != nil { UpdateButton() }
+                        else { Button(model.updateStep == .looking ? t("확인 중", "Looking") : t("확인하기", "Look now")) { model.lookForNew(asked: true) }.buttonStyle(QuietButton()).disabled(model.updateStep == .looking) }
+                    }
+                    Line()
+                    Row(title: t("새 버전이 나오면 알려 주기", "Tell me about new versions"), note: t("한 시간에 한 번 GitHub에서 버전 번호만 읽습니다", "Reads nothing but the version number on GitHub, once an hour"), icon: "bell") { Switch(on: model.tellNew, name: t("새 버전이 나오면 알려 주기", "Tell me about new versions")) { model.tellNew = $0 } }
+                    Line()
+                    Row(title: t("문제 알리기", "Report a problem"), note: t("메일 창에 버전과 최근 오류를 채워 둡니다. 보내기 전에 보고 고칠 수 있습니다", "Fills a mail with the version and the latest errors. You see all of it before you send it"), icon: "envelope") {
+                        Button(t("내용 복사하기", "Copy the text")) { model.report(copy: true) }.buttonStyle(QuietButton())
+                        Button(t("메일 쓰기", "Write a mail")) { model.report() }.buttonStyle(QuietButton())
                     }
                 }
             }
@@ -277,6 +359,7 @@ struct SettingsPage: View {
 struct PopoverView: View {
     @EnvironmentObject var model: Model
     let openWindow: () -> Void
+    @State private var tall: CGFloat = 0
     var body: some View {
         let safe = model.items(.safe)
         VStack(alignment: .leading, spacing: 12) {
@@ -289,13 +372,16 @@ struct PopoverView: View {
                 Spacer()
                 Button(action: openWindow) { Label(t("창으로 열기", "Open window"), systemImage: "macwindow") }.buttonStyle(QuietButton())
             }
-            OutcomeNote()
+            TroubleNote()
+            UpdateNote(narrow: true)
             if let r = model.report {
                 DiskBar(report: r)
-                VStack(spacing: 0) { ForEach(safe.prefix(5)) { i in Line(); ItemRow(item: i, compact: true) }; Line() }
-                if safe.count > 5 { Button(t("나머지 \(safe.count - 5)가지와 전체 구성 보기", "See \(safe.count - 5) more and everything else")) { model.page = .disk; openWindow() }.buttonStyle(.plain).font(UI.captionBold).foregroundStyle(UI.accentText) }
-                CleanBar(items: model.chosenSafe)
-                HStack { Spacer(); ScanLine() }
+                // Opened rows may make the list long: it moves by itself, and the button under it stays where it is
+                let most = max(200, (NSScreen.main?.visibleFrame.height ?? 800) - 560), height = tall > 0 ? tall : CGFloat(min(safe.count, 6)) * 35
+                ScrollView { ItemList(items: safe).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tall = $0 } }
+                    .scrollBounceBehavior(.basedOnSize).frame(height: min(height, most))
+                if !safe.isEmpty || model.cleaning != nil || model.outcome != nil { CleanBar(items: model.chosenSafe, open: openWindow) }
+                HStack { LargeFilesLink(open: openWindow); Spacer(); ScanLine(short: true) }
             } else if model.progress != nil { HStack { Spacer(); ScanLine(); Spacer() }.padding(.vertical, 20) }
             BankNote(open: openWindow)
             VStack(spacing: 0) { AwakeSwitches() }.padding(.horizontal, 12).background(UI.surface, in: RoundedRectangle(cornerRadius: 12)).overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(UI.border))

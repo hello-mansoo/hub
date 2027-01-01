@@ -18,6 +18,18 @@ enum CommandLineMode {
             for b in Banks.read(u.all) { print(b.running ? "on " : "off", b.atStart ? "starts by itself" : "stays off", b.program.name, spanText(b.cpu), spanText(b.age)) }
             return true
         }
+        if args.contains("--update") {
+            let done = DispatchSemaphore(value: 0); nonisolated(unsafe) var code: Int32 = 1
+            Task.detached {
+                do {
+                    let v = try await Updates.latest()
+                    if Updates.newer(v, than: Updates.version) { print("\(Updates.version) → \(v)"); try await Install.update(to: v) } else { print("\(Updates.version) is the newest") }
+                    code = 0
+                } catch { print("✘ \(error.localizedDescription)") }
+                done.signal()
+            }
+            done.wait(); exit(code)
+        }
         // Print what MacCrew would have root run, for reading and for scripts/try-*.sh
         if let i = args.firstIndex(of: "--lid-script"), i + 2 < args.count, let pid = Int32(args[i + 2]) { print(LidAwake.script(flag: args[i + 1], pid: pid)); return true }
         if let i = args.firstIndex(of: "--bank-script"), i + 1 < args.count {

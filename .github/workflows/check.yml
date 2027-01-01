@@ -7,6 +7,10 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+# A newer push to a pull request ends the checks of the older one
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   together:
     name: Mac and Windows agree
@@ -27,7 +31,7 @@ jobs:
           - { name: "Server 2025 (the core of 11 24H2)", id: "2025", runner: windows-2025 }
           - { name: "Server 2022 (the core of 10 21H2)", id: "2022", runner: windows-2022 }
           - { name: "11 on ARM", id: arm, runner: windows-11-arm, icons: --no-icons }
-        part: [tests, app]
+        part: [tests, app, cost]
     name: Windows ${{ matrix.windows.name }}, ${{ matrix.part }}
     runs-on: ${{ matrix.windows.runner }}
     timeout-minutes: 15
@@ -45,8 +49,12 @@ jobs:
         run: dotnet test windows/Tests/Tests.csproj -c Release --logger "console;verbosity=normal" -- RunConfiguration.TestSessionTimeout=300000
 
       - name: Build
-        if: matrix.part == 'app'
+        if: matrix.part != 'tests'
         run: dotnet build windows/WinCrew.csproj -c Release && ls -l windows/bin/Release/net48
+      - name: What everything costs, and whether anything piles up
+        if: matrix.part == 'cost'
+        timeout-minutes: 10
+        run: $EXE --cost ${{ matrix.windows.icons }}
       - name: Self check
         if: matrix.part == 'app' && !cancelled()
         timeout-minutes: 2
@@ -69,11 +77,15 @@ jobs:
         timeout-minutes: 3
         run: $EXE --film pictures && $EXE --film pictures/dark --dark && $EXE --film pictures/korean --korean
       - uses: actions/upload-artifact@v4
-        if: matrix.part == 'app' && !cancelled()
-        with: { name: "screens-windows-${{ matrix.windows.id }}", path: pictures, if-no-files-found: ignore }
-      - uses: actions/upload-artifact@v4
         if: matrix.part == 'app' && matrix.windows.id == '2025'
         with: { name: WinCrew, path: windows/bin/Release/net48/WinCrew.exe, if-no-files-found: error }
+      - name: An old version updates itself
+        if: matrix.part == 'app' && !cancelled()
+        timeout-minutes: 5
+        run: ./scripts/try-update.sh pictures
+      - uses: actions/upload-artifact@v4
+        if: matrix.part == 'app' && !cancelled()
+        with: { name: "screens-windows-${{ matrix.windows.id }}", path: pictures, if-no-files-found: ignore }
 
   check:
     strategy:
@@ -97,6 +109,10 @@ jobs:
         run: dist/MacCrew.app/Contents/MacOS/MacCrew --check --strict
       - name: The icon, the panel and the window, clicked with a real mouse event
         run: dist/MacCrew.app/Contents/MacOS/MacCrew --try --mouse
+      - name: What everything costs, and whether anything piles up
+        if: ${{ !cancelled() }}
+        timeout-minutes: 8
+        run: dist/MacCrew.app/Contents/MacOS/MacCrew --cost
       - name: The lid setting, with the real pmset
         if: ${{ !cancelled() }}
         run: ./scripts/try-lid.sh
@@ -109,6 +125,10 @@ jobs:
       - name: The download, opened and installed as a person would
         if: ${{ !cancelled() }}
         run: ./scripts/try-download.sh pictures
+      - name: An old version updates itself
+        if: ${{ !cancelled() }}
+        timeout-minutes: 4
+        run: ./scripts/try-update.sh pictures
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with: { name: "screens-macos-${{ matrix.macos }}", path: pictures, if-no-files-found: ignore }

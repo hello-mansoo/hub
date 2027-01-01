@@ -20,7 +20,7 @@ In the same commit, without being asked:
 3. Write the change of behaviour in the C# file that `shared/parity.json` names for the feature, and its test in `windows/Tests`. A new feature gets a line there.
 4. Push to a branch. GitHub tries WinCrew on real Windows machines and keeps pictures of its screens (`screens-windows-…`). Nobody here has a Windows PC, so look at them.
 
-`[mac only]` or `[windows only]` in the commit message is for what the other system does not have, never for "later". The owner merges; then `./scripts/release.sh` publishes both.
+`[mac only]` or `[windows only]` in the commit message is for what the other system does not have, never for "later". Only the owner's account merges into `main`; then `./scripts/release.sh` on the owner's Mac publishes both, and installed apps offer the new version by themselves. Every release therefore needs a higher `version` in `shared/product.json`.
 
 ## Rules that must hold
 
@@ -28,10 +28,14 @@ In the same commit, without being asked:
 - **Reading.** Names, sizes, dates. Never open a file that is measured. Private places go into `Privacy.swift`.
 - **Root.** Only through the password window (Windows: UAC), only for a fixed script or order, with nothing left behind. Everything a script takes from a file a user can write must be checked.
 - **Battery.** Wait for events; no timers under ten minutes, no polling while nothing is on screen.
+- **Nothing without an end.** A file of ours holds a number of lines, a list kept in memory has a limit, a loop that tries again counts. An error while drawing must not draw again for ever (`Brake`).
 - **Windows.** Only what Windows 10 1903 has without a download. No package in `WinCrew.csproj`. Put back every setting that is changed, also after a crash.
 - **macOS 27.** Status item clicks go through the button's own target and action, never an attached menu. Do not read `TCC.db`. See [docs/MACOS_27.md](docs/MACOS_27.md).
+- **Updates.** `Updates.swift` and `Updates.cs` are the only network code. Never use a download whose signature was not checked. The keys in `~/Library/Application Support/MacCrew/signing` are never replaced: installed apps accept nothing signed with another one.
 - **Words.** Every visible sentence in Korean and English: `t("…", "…")` or `Words("…", "…")`. Plain and short.
 - **Look.** Colours and sizes only from `Theme.swift`. Blue means "you can act here" or "you are here".
 - **No personal data** in code, tests, pictures or documents.
 
-`try-banks.sh`, `try-download.sh` and `try-install.ps1` in `scripts` change the machine they run on and are for GitHub's machines only. `MacCrew --try --mouse` moves the real mouse; on a Mac in use leave `--mouse` out.
+`MacCrew --cost` and `WinCrew --cost` do everything the app does thousands of times and fail when something is slow or piles up. Something new that runs, draws or writes gets a line there. They open and close windows for four minutes: for GitHub's machines only.
+
+`try-banks.sh`, `try-download.sh`, `try-update.sh` and `try-install.ps1` in `scripts` change the machine they run on and are for GitHub's machines only. `MacCrew --try --mouse` moves the real mouse; on a Mac in use leave `--mouse` out.
