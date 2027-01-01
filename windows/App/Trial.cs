@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Interop;
@@ -55,12 +56,16 @@ public static class Trial
             {
                 // The screens must stay quick while the whole disk is measured
                 double worst = 0; int beats = 0, late = 0; var beat = Stopwatch.StartNew(); double last = 0;
-                var clock = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(30) }; clock.Tick += (_, _) => { double now = beat.Elapsed.TotalMilliseconds; worst = Math.Max(worst, now - last - 30); beats++; if (now - last - 30 > 100) late++; last = now; }; clock.Start();
+                // A thread that does nothing but look at the clock, more urgent than the screen: when it stands still too, the whole machine does
+                double stood = 0, machine = 0, doing = 0; bool on = true; string where = "";
+                new Thread(() => { double was = beat.Elapsed.TotalMilliseconds; while (Volatile.Read(ref on)) { Thread.Sleep(10); double now = beat.Elapsed.TotalMilliseconds; stood = Math.Max(stood, now - was - 10); was = now; } }) { IsBackground = true, Priority = ThreadPriority.Highest }.Start();
+                var clock = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(30) }; clock.Tick += (_, _) => { double now = beat.Elapsed.TotalMilliseconds, wait = now - last - 30; if (wait > worst) { worst = wait; machine = stood; where = $"{s.Model.Page}, drawing it took {doing:0} ms"; } stood = 0; beats++; if (now - last - 30 > 100) late++; last = now; }; clock.Start();
                 var walker = Scanner.Full(); var done = Task.Run(walker.Go); var watch = Stopwatch.StartNew(); int page = 0;
-                while (!done.IsCompleted && watch.Elapsed.TotalSeconds < 45) { s.Model.Page = (Page)(page++ % 6); s.Model.Draw(); await Rest(0.25); }
-                clock.Stop(); bool whole = done.IsCompleted; var stop = Stopwatch.StartNew(); walker.Cancel(); await Task.WhenAny(done, Task.Delay(5000));
+                while (!done.IsCompleted && watch.Elapsed.TotalSeconds < 45) { s.Model.Page = (Page)(page++ % 6); double from = beat.Elapsed.TotalMilliseconds; s.Model.Draw(); doing = beat.Elapsed.TotalMilliseconds - from; await Rest(0.25); }
+                clock.Stop(); Volatile.Write(ref on, false); bool whole = done.IsCompleted; var stop = Stopwatch.StartNew(); walker.Cancel(); await Task.WhenAny(done, Task.Delay(5000));
                 Say($"{(whole ? "the whole disk" : "a part of the disk")} measured in {watch.Elapsed.TotalSeconds:0} s: {walker.FoldersSoFar:N0} folders, {Format.Size(walker.BytesSoFar)}", walker.FoldersSoFar > 1000);
                 Say($"meanwhile the screen waits {worst:0} ms at most, and more than 100 ms {late} times in {beats}", worst < 1000 && late * 50 <= beats);
+                say.WriteLine($"  the longest wait was on the page {where}; a thread that does nothing stood still for {machine:0} ms of it");
                 Say($"it stops {stop.ElapsedMilliseconds} ms after it is told to", done.IsCompleted);
             }
 
