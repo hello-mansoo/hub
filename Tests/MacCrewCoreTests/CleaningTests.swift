@@ -234,3 +234,74 @@ import Testing
         #expect(parts.first { $0.id == "appdata" }!.bytes < 400_000)
     }
 }
+
+@Suite struct SettleTests {
+    let MB: Int64 = 1_000_000
+    func summary(_ ids: [String: Bool], free: Int64) -> CleanSummary { CleanSummary(at: Date(), results: ids.map { CleanResult(id: $0.key, title: Words(""), ok: $0.value, message: Words("")) }, freeBefore: 0, freeAfter: free) }
+
+    /// Two idle projects and a cache on a made-up disk
+    func made(_ h: FakeHome) -> DiskReport {
+        for p in ["old", "older"] { h.file("work/\(p)/node_modules/a.js", kb: 60_000, daysOld: 50); h.file("work/\(p)/package.json", daysOld: 50); h.file("work/\(p)/package-lock.json", daysOld: 50) }
+        h.file("Library/Caches/pip/x", kb: 70_000)
+        let w = h.walk()
+        return DiskReport(at: Date(), seconds: 1, total: 1000 * MB, free: 700 * MB, items: Catalog.items(w, h.around()), parts: Catalog.parts(w, home: h.home, used: 300 * MB), denied: 0)
+    }
+    func sum(_ r: DiskReport) -> Int64 { r.parts.reduce(0) { $0 + $1.bytes } }
+
+    @Test func whatIsGoneLeavesTheListAndTheParts() throws {
+        let h = FakeHome(); var r = made(h)
+        let modules = try #require(r.items.first { $0.id == "idle-modules" }), pip = try #require(r.items.first { $0.id == "pip" })
+        let work = try #require(r.parts.first { $0.id == "work" }?.bytes), caches = try #require(r.parts.first { $0.id == "caches" }?.bytes)
+        // One project is left out by the person
+        let asked = [try #require(modules.without([modules.pieces[0].id])), pip]
+        for i in asked { for p in i.action.paths! { try FileManager.default.removeItem(atPath: p) } }
+        r.settle(Gone.look(asked, summary(["idle-modules": true, "pip": true], free: 830 * MB)), free: 830 * MB)
+        let rest = try #require(r.items.first { $0.id == "idle-modules" })
+        #expect(rest.pieces == [modules.pieces[0]] && rest.action == .remove(modules.pieces[0].paths) && rest.bytes == modules.pieces[0].bytes)
+        #expect(!r.items.contains { $0.id == "pip" } && r.free == 830 * MB)
+        #expect(r.parts.first { $0.id == "work" }?.bytes == work - modules.pieces[1].bytes && (r.parts.first { $0.id == "caches" }?.bytes ?? 0) == caches - pip.bytes)
+        #expect(sum(r) <= r.used)
+        // The same as measuring again
+        let again = Catalog.items(h.walk(), h.around()).first { $0.id == "idle-modules" }
+        #expect(again?.bytes == rest.bytes && again?.action == rest.action)
+    }
+    @Test func whatCouldNotGoStays() throws {
+        let h = FakeHome(); var r = made(h); let before = r
+        let pip = try #require(r.items.first { $0.id == "pip" })
+        #expect(Gone.look([pip], summary(["pip": false], free: 0)).isEmpty)
+        // Half of it went: the rest is looked at, and only that
+        try FileManager.default.removeItem(atPath: pip.action.paths![0] + "/x"); h.file("Library/Caches/pip/left", kb: 30_000)
+        let gone = Gone.look([pip], summary(["pip": true], free: 740 * MB)); r.settle(gone, free: 740 * MB)
+        #expect(try #require(r.items.first { $0.id == "pip" }).bytes == Gone.size(pip.action.paths![0]) && r.items.count == before.items.count)
+        #expect(abs(Gone.size(pip.action.paths![0]) - 30_000 * 1024) < 200_000)
+    }
+    @Test func aResultMeasuredMeanwhileDoesNotBringItBack() throws {
+        let h = FakeHome(); var early = made(h)
+        let modules = try #require(early.items.first { $0.id == "idle-modules" })
+        for p in modules.action.paths! { try FileManager.default.removeItem(atPath: p) }
+        let gone = Gone.look([modules], summary(["idle-modules": true], free: 820 * MB))
+        early.settle(gone, free: 820 * MB); #expect(!early.items.contains { $0.id == "idle-modules" })
+        // Measured after the delete: nothing is subtracted a second time
+        let w = h.walk(); var late = DiskReport(at: Date(), seconds: 1, total: 1000 * MB, free: 820 * MB, items: Catalog.items(w, h.around()), parts: Catalog.parts(w, home: h.home, used: 180 * MB), denied: 0)
+        let same = late; late.settle(gone, free: 820 * MB); #expect(late == same)
+    }
+    @Test func whatIsThrownAwayIsInTheTrash() throws {
+        let h = FakeHome(); let file = h.file("Movies/trip.mov", kb: 80_000); let w = h.walk()
+        var r = DiskReport(at: Date(), seconds: 1, total: 1000 * MB, free: 700 * MB, items: [], parts: Catalog.parts(w, home: h.home, used: 300 * MB), denied: 0)
+        let movie = DiskItem(id: file, tier: .review, title: Words("trip.mov"), why: Words(""), bytes: w.sizes[h.home + "/Movies"]!.bytes, places: [file], action: .trash([file]))
+        r.items = [movie]
+        try FileManager.default.createDirectory(atPath: h.home + "/.Trash", withIntermediateDirectories: true); try FileManager.default.moveItem(atPath: file, toPath: h.home + "/.Trash/trip.mov")
+        let trash = try #require(Catalog.trash(home: h.home))
+        r.settle(Gone.look([movie], summary([file: true], free: 700 * MB)), free: 700 * MB, trash: trash)
+        #expect(r.items == [trash] && trash.bytes >= 80_000 * 1024 && r.parts.first { $0.id == "trash" }?.bytes == trash.bytes && !r.parts.contains { $0.id == "own" })
+        r.settle(Gone.look([trash], summary(["trash": true], free: 700 * MB)), free: 700 * MB); #expect(r.items.count == 1)
+        for p in trash.action.paths! { try FileManager.default.removeItem(atPath: p) }
+        r.settle(Gone.look([trash], summary(["trash": true], free: 782 * MB)), free: 782 * MB); #expect(r.items.isEmpty && !r.parts.contains { $0.id == "trash" })
+    }
+    @Test func aResultOfAnOlderVersionCanBeRead() throws {
+        let h = FakeHome(); let r = made(h); var old = try JSONSerialization.jsonObject(with: JSONEncoder().encode(r)) as! [String: Any]
+        old["parts"] = (old["parts"] as! [[String: Any]]).map { var p = $0; p["roots"] = nil; return p }
+        let read = try JSONDecoder().decode(DiskReport.self, from: JSONSerialization.data(withJSONObject: old))
+        #expect(read.parts.allSatisfy { $0.roots == nil } && read.items == r.items)
+    }
+}

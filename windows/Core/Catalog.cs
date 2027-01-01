@@ -107,8 +107,7 @@ public static class Catalog
                 After = new Words("다시 쓸 때 npm install을 한 번 합니다", "Run npm install once when you come back"), Bytes = idleBytes, Places = paths, Paths = paths, Act = Act.Remove, Pieces = pieces,
             });
         }
-        if (s.Bin.Bytes >= MB)
-            items.Add(new DiskItem { Id = "trash", Tier = Tier.Safe, Title = new Words("휴지통", "Recycle Bin"), Why = new Words($"직접 버린 파일 {s.Bin.Count}개", $"{s.Bin.Count} things you threw away"), After = new Words("비우면 되돌릴 수 없습니다", "Cannot be undone"), Bytes = s.Bin.Bytes, Places = { "shell:RecycleBinFolder" }, Act = Act.EmptyBin, Ticked = false });
+        if (Bin(s.Bin) is { } bin) items.Add(bin);
         if (s.Docker is { } d)
         {
             if (d.Build >= 50 * MB) items.Add(new DiskItem { Id = "docker-build", Tier = Tier.Safe, Title = new Words("Docker 빌드 캐시", "Docker build cache"), Why = new Words("이미지를 만들며 남은 중간 단계", "Steps left over from building images"), After = new Words("다음 빌드가 한 번 느려집니다", "The next build is slower once"), Bytes = d.Build, Act = Act.DockerBuildCache });
@@ -226,6 +225,10 @@ public static class Catalog
     static IEnumerable<string> LinuxFolders(TreeWalker.Result w, string local) => w.BigFiles.Where(f => Paths.Same(Paths.Name(f.Path), "ext4.vhdx")).Select(f => Paths.Rest(f.Path, local)).Where(r => r is { Length: >= 2 } && !Paths.Same(r[0], "Docker"))
         .Select(r => Paths.Same(r![0], "Packages") ? local + @"\Packages\" + r[1] : local + @"\" + r[0]).Distinct(StringComparer.OrdinalIgnoreCase);
 
+    public static DiskItem? Bin((long Bytes, long Count) bin) => bin.Bytes < MB ? null
+        : new DiskItem { Id = "trash", Tier = Tier.Safe, Title = new Words("휴지통", "Recycle Bin"), Why = new Words($"직접 버린 파일 {bin.Count}개", $"{bin.Count} things you threw away"), After = new Words("비우면 되돌릴 수 없습니다", "Cannot be undone"), Bytes = bin.Bytes, Places = { "shell:RecycleBinFolder" }, Act = Act.EmptyBin, Ticked = false };
+    public static DiskPart BinPart(long bytes) => new() { Id = "trash", Name = new Words("휴지통", "Recycle Bin"), Note = new Words("비우면 바로 늘어나는 자리", "Free again as soon as it is emptied"), Bytes = bytes };
+
     // ------------------------------------------------------------ what the disk is made of
 
     public const string Unseen = "unseen";
@@ -246,7 +249,7 @@ public static class Catalog
             long bytes = roots.Sum(Size) - minus.Sum(Size);
             var kids = (open && roots.Count < 3 ? roots.SelectMany(Inside) : roots).SelectMany(k => minus.Any(m => Paths.Below(m, k)) ? Inside(k) : new List<string> { k }).Where(k => !minus.Any(m => Paths.AtOrBelow(k, m)));
             counted.AddRange(roots);
-            if (bytes > 0) parts.Add(new DiskPart { Id = id, Name = name, Note = note, Bytes = bytes, Children = kids.Select(k => new DiskPart.Child { Path = k, Bytes = Size(k) }).Where(c => c.Bytes > 50 * MB).OrderByDescending(c => c.Bytes).Take(8).ToList() });
+            if (bytes > 0) parts.Add(new DiskPart { Id = id, Name = name, Note = note, Bytes = bytes, Children = kids.Select(k => new DiskPart.Child { Path = k, Bytes = Size(k) }).Where(c => c.Bytes > 50 * MB).OrderByDescending(c => c.Bytes).Take(8).ToList(), Roots = roots });
         }
         var own = new DeleteRules(home, s.Own).Own.Keys;
         Part("caches", new Words("캐시", "Caches"), new Words("앱과 개발 도구가 다시 만들 수 있는 사본", "Copies apps and tools can make again"), w.Sizes.Keys.Where(k => Paths.Rest(k, home) is { } r && CacheRule.All.Any(c => c.Paths.Any(p => CacheRule.Matches(p, r)))).Concat(new[] { home + @"\.gradle", home + @"\.cache", home + @"\.nuget", local + @"\ms-playwright" }).ToList(), false);
@@ -262,7 +265,7 @@ public static class Catalog
             ("swap", "pagefile.sys", new Words("스왑 (가상 메모리)", "Swap (page file)"), new Words("메모리가 모자랄 때 디스크를 대신 쓰는 자리. 크기는 윈도우가 정합니다", "Disk used in place of memory. Windows chooses its size")),
             ("hibernate", "hiberfil.sys", new Words("최대 절전 파일", "Hibernation file"), new Words("잠들 때 메모리를 적어 두는 자리", "Where memory is written when the PC hibernates")) })
             if (SystemFile(drive + @"\" + file) is var bytes and > 0) parts.Add(new DiskPart { Id = id, Name = name, Note = note, Bytes = bytes + (id == "swap" ? SystemFile(drive + @"\swapfile.sys") : 0) });
-        if (s.Bin.Bytes > 0) parts.Add(new DiskPart { Id = "trash", Name = new Words("휴지통", "Recycle Bin"), Note = new Words("비우면 바로 늘어나는 자리", "Free again as soon as it is emptied"), Bytes = s.Bin.Bytes });
+        if (s.Bin.Bytes > 0) parts.Add(BinPart(s.Bin.Bytes));
         parts = parts.OrderByDescending(p => p.Bytes).ToList();
         long rest = used - parts.Sum(p => p.Bytes);
         if (rest > 500 * MB) parts.Add(new DiskPart { Id = Unseen, Name = new Words("재지 않은 곳", "Not measured"), Note = new Words("다른 사용자와 시스템의 폴더, 비밀번호와 메일처럼 일부러 열지 않는 곳", "Folders of the system and of other users, or never opened on purpose: passwords, mail"), Bytes = rest });

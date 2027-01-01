@@ -66,7 +66,7 @@ Programs you turned off stay off after you remove it. Turn them on first if you 
   <img src="docs/images/maccrew.gif" alt="MacCrew in use: choosing caches to delete, finding what drains the battery, turning bank security programs off, keeping the Mac awake" width="760">
 </p>
 
-<p align="center"><sub>Every name and number in these pictures is made up. They are taken from the real screens with <code>--demo</code> data.</sub></p>
+<p align="center"><sub>MacCrew. Every name and number here is made up; the screens are the real ones with <code>--demo</code> data.</sub></p>
 
 <p align="center">
   <a href="#what-it-does">What it does</a> ·
@@ -231,18 +231,18 @@ Neither app polls. The system tells them when the lid or the power source change
 
 What everything costs is tried with every change, on GitHub's machines (`--cost`: each thing many times over, then a look at what has piled up):
 
-| | WinCrew: Windows 11 on ARM, Server 2022 and 2025 | MacCrew: macOS 26 |
+| | WinCrew: Windows 10, 11, 11 on ARM, Server 2022 and 2025 | MacCrew: macOS 26 and 27 |
 |---|---|---|
-| Left alone | 0 to 16 ms of CPU in 15 s, nothing read or written | 32 ms of CPU in 15 s, nothing read or written |
+| Left alone | 0 to 16 ms of CPU in 15 s, nothing read or written | 32 to 39 ms of CPU in 15 s, nothing read or written |
 | The ten-minute clock, a month of it (4,320 times) | 1 to 2 ms of CPU each | 3 ms of CPU each |
-| Panel opened and closed 50 times, window 30 times, 300 changes of page | the screen never stood still for more than 0.26 s | never for more than 0.11 s |
-| Afterwards | memory +5 to +6 MB, as many open handles as before | +3 MB, as many open files as before |
+| Panel opened and closed 50 times, window 30 times, 300 changes of page | the screen never stood still for more than 0.26 s | never for more than 0.15 s |
+| Afterwards | memory +4 to +6 MB, no more open handles than before | +3 MB at most, as many open files as before |
 | Its own files | settings, the last result, two lists of at most 200 lines | the same |
 | Download | 0.6 MB | 2 MB |
 
-The first opening after a start takes longer, one to two seconds on those machines, because the system loads what draws the window.
+The first opening after a start takes longer, one to two seconds on those machines and up to four in a virtual one, because the system loads what draws the window.
 
-Reading the whole disk is the one heavy thing (about 75 seconds of CPU for 440 GB on the Mac). It runs at low priority, once a day at most by itself, and only while plugged in, except for the very first time. On a slow disk WinCrew also takes short rests, so that other programs do not wait for it; it needs longer then. What was not tried: an old hard disk with moving parts.
+Reading the whole disk is the one heavy thing (about 75 seconds of CPU for 440 GB on the Mac). It runs at low priority, once a day at most by itself, and only while plugged in, except for the very first time. After a delete only what was deleted is looked at again. On a slow disk WinCrew also takes short rests, so that other programs do not wait for it; it needs longer then. What was not tried: an old hard disk with moving parts.
 
 ## Contributing
 

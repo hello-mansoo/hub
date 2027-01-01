@@ -67,6 +67,9 @@ public sealed class DiskItem
     /// <summary>A page of Windows that takes care of it (ms-settings:…)</summary>
     public string? Page { get; set; }
 
+    /// <summary>WinCrew deletes or moves its Paths itself. Otherwise Docker or Windows does it.</summary>
+    public bool ByPath => Act is Act.Remove or Act.Recycle;
+
     /// <summary>The same without the pieces a person wants to keep. It only ever gets smaller: no path is added.</summary>
     public DiskItem? Without(ICollection<string> kept)
     {
@@ -91,6 +94,8 @@ public sealed class DiskPart
     public Words Note { get; set; } = new();
     public long Bytes { get; set; }
     public List<Child> Children { get; set; } = new();
+    /// <summary>The folders it counts. Empty in a result of an older version.</summary>
+    public List<string> Roots { get; set; } = new();
 }
 
 public sealed class DiskReport

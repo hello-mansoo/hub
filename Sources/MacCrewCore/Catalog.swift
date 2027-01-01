@@ -123,12 +123,7 @@ public enum Catalog {
             item.pieces = pieces
             items.append(item)
         }
-        let trash = s.home + "/.Trash"
-        if size(trash) >= 1_000_000, let names = try? FileManager.default.contentsOfDirectory(atPath: trash) {
-            let count = names.filter { $0 != ".DS_Store" }.count
-            items.append(DiskItem(id: "trash", tier: .safe, title: Words("휴지통", "Trash"), why: Words("직접 버린 파일 \(count)개", "\(count) things you threw away"), after: Words("비우면 되돌릴 수 없습니다", "Cannot be undone"), bytes: size(trash),
-                                  places: [trash], action: .remove(names.map { trash + "/" + $0 }), ticked: false))
-        }
+        if let t = trash(home: s.home, bytes: size(s.home + "/.Trash")) { items.append(t) }
         if let d = s.docker {
             if d.build >= 50_000_000 { items.append(DiskItem(id: "docker-build", tier: .safe, title: Words("Docker 빌드 캐시", "Docker build cache"), why: Words("이미지를 만들며 남은 중간 단계", "Steps left over from building images"), after: Words("다음 빌드가 한 번 느려집니다", "The next build is slower once"), bytes: d.build, places: [], action: .dockerBuildCache)) }
             if d.dangling >= 50_000_000 { items.append(DiskItem(id: "docker-images", tier: .safe, title: Words("이름 없는 Docker 이미지", "Unnamed Docker images"), why: Words("새로 빌드하면서 이름을 잃은 옛 이미지. 데이터(볼륨)는 건드리지 않습니다", "Old images that lost their name to a newer build. Volumes are not touched"), after: Words("쓰는 곳이 없습니다", "Nothing uses them"), bytes: d.dangling, places: [], action: .dockerDanglingImages)) }
@@ -263,6 +258,16 @@ public enum Catalog {
             }
     }
 
+    /// `bytes`: nil to look at the Trash now
+    public static func trash(home: String = CrewPaths.home, bytes: Int64? = nil) -> DiskItem? {
+        let trash = home + "/.Trash", bytes = bytes ?? Gone.size(trash)
+        guard bytes >= 1_000_000, let names = try? FileManager.default.contentsOfDirectory(atPath: trash) else { return nil }
+        let count = names.filter { $0 != ".DS_Store" }.count
+        return DiskItem(id: "trash", tier: .safe, title: Words("휴지통", "Trash"), why: Words("직접 버린 파일 \(count)개", "\(count) things you threw away"), after: Words("비우면 되돌릴 수 없습니다", "Cannot be undone"), bytes: bytes,
+                        places: [trash], action: .remove(names.map { trash + "/" + $0 }), ticked: false)
+    }
+    static let trashNote = Words("비우면 바로 늘어나는 자리", "Free again as soon as it is emptied")
+
     // MARK: what the disk is made of
 
     /// Folders of the system that share the disk of the home folder
@@ -277,7 +282,7 @@ public enum Catalog {
             // A folder with a part of its own inside is shown one level deeper
             let kids = (open && roots.count < 3 ? roots.flatMap(children) : roots)
                 .flatMap { k in minus.contains { $0.hasPrefix(k + "/") } ? children(k) : [k] }.filter { !minus.contains($0) }
-            return DiskPart(id: id, name: name, note: note, bytes: max(0, bytes), children: kids.map { .init(path: $0, bytes: size($0)) }.filter { $0.bytes > 50_000_000 }.sorted { $0.bytes > $1.bytes }.prefix(8).map { $0 })
+            return DiskPart(id: id, name: name, note: note, bytes: max(0, bytes), children: kids.map { .init(path: $0, bytes: size($0)) }.filter { $0.bytes > 50_000_000 }.sorted { $0.bytes > $1.bytes }.prefix(8).map { $0 }, roots: roots)
         }
         let library = home + "/Library", caches = library + "/Caches", docker = library + "/Containers/com.docker.docker", folders = "/private/var/folders"
         let own = ["Desktop", "Documents", "Downloads", "Movies", "Music", "Pictures", "Public"].map { home + "/" + $0 }
@@ -293,7 +298,7 @@ public enum Catalog {
             part("caches", Words("캐시", "Caches"), Words("앱과 개발 도구가 다시 만들 수 있는 사본", "Copies apps and tools can make again"), cacheRoots),
             part("temp", Words("임시 파일", "Temporary files"), Words("작업 중에 잠깐 쓰는 자리", "Used for a while during work"), ["/private/tmp", folders], open: false),
             part("ai", Words("AI 대화 기록", "AI transcripts"), Words("Claude와 Codex", "Claude and Codex"), ai, open: false),
-            part("trash", Words("휴지통", "Trash"), Words("비우면 바로 늘어나는 자리", "Free again as soon as it is emptied"), [home + "/.Trash"], open: false),
+            part("trash", Words("휴지통", "Trash"), trashNote, [home + "/.Trash"], open: false),
         ]
         let data = min(used, data ?? used)
         let systemHere = system.reduce(0) { $0 + size($1) } - size(folders)

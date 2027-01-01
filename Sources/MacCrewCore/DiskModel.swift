@@ -87,14 +87,16 @@ public struct DiskPart: Codable, Identifiable, Equatable {
     public var note: Words
     public var bytes: Int64
     public var children: [Child]
+    /// The folders it counts. nil in a result of an older version.
+    public var roots: [String]?
     public struct Child: Codable, Equatable, Identifiable {
         public var id: String { path }
         public var path: String
         public var bytes: Int64
         public init(path: String, bytes: Int64) { self.path = path; self.bytes = bytes }
     }
-    public init(id: String, name: Words, note: Words, bytes: Int64, children: [Child] = []) {
-        self.id = id; self.name = name; self.note = note; self.bytes = bytes; self.children = children
+    public init(id: String, name: Words, note: Words, bytes: Int64, children: [Child] = [], roots: [String]? = nil) {
+        self.id = id; self.name = name; self.note = note; self.bytes = bytes; self.children = children; self.roots = roots
     }
 }
 

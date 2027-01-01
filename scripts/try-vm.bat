@@ -24,6 +24,8 @@ start /wait cmd /c "%EXE% --battery > %OUT%\6-battery.txt 2>&1"
 start /wait cmd /c "%EXE% --starters >> %OUT%\6-battery.txt 2>&1"
 powershell -NoProfile -ExecutionPolicy Bypass -File C:\OEM\try-install.ps1 -Exe %EXE% > %OUT%\7-install.txt 2>&1
 call :keep
+powershell -NoProfile -ExecutionPolicy Bypass -File C:\OEM\film-windows.ps1 -Exe %EXE% -Out %OUT%\film > %OUT%\9-film.txt 2>&1
+call :keep
 start /wait cmd /c "%EXE% --cost > %OUT%\8-cost.txt 2>&1"
 call :keep
 start /wait %EXE% --film %OUT%\pictures
