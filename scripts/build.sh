@@ -9,9 +9,11 @@ rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$(swift build -c release --show-bin-path)/MacCrew" "$APP/Contents/MacOS/MacCrew"
 if [ "${1:-}" = "--dmg" ]; then
   OTHER=$([ "$(uname -m)" = arm64 ] && echo x86_64 || echo arm64)
-  swift build -c release --product MacCrew --triple "$OTHER-apple-macosx15.0" --scratch-path ".build/$OTHER"
-  lipo -create "$APP/Contents/MacOS/MacCrew" ".build/$OTHER/$OTHER-apple-macosx/release/MacCrew" -output "$APP/Contents/MacOS/both"
+  THERE=(-c release --product MacCrew --triple "$OTHER-apple-macosx15.0" --scratch-path ".build/$OTHER")
+  swift build "${THERE[@]}"  # where the result lies differs between versions of Swift, so ask
+  lipo -create "$APP/Contents/MacOS/MacCrew" "$(swift build "${THERE[@]}" --show-bin-path)/MacCrew" -output "$APP/Contents/MacOS/both"
   mv "$APP/Contents/MacOS/both" "$APP/Contents/MacOS/MacCrew"
+  [ "$(lipo -archs "$APP/Contents/MacOS/MacCrew" | wc -w)" -eq 2 ] || { echo "Not built for both kinds of Mac" >&2; exit 1; }
 fi
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/*.svg "$APP/Contents/Resources/"

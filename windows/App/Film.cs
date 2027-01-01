@@ -43,7 +43,7 @@ public static class Film
         Demo.Finish(m, chosen); Step("cleaned");
         m.ShowParts = true; Window("parts"); m.ShowParts = false; m.Tier = Tier.Review; Window("large"); m.Tier = Tier.Safe;
         m.Outcome = null; m.Page = Page.Battery; Step("battery");
-        var hungry = m.Uses[0]; m.Question = ($"Turn {hungry.Name} off?", T("지금 닫고, 다음부터 저절로 켜지지 않게 합니다. 지우는 것은 아니어서 아래에서 언제든 다시 켤 수 있습니다.", "It closes now and no longer starts by itself. Nothing is deleted: turn it on again below whenever you need it."), T("끄기", "Turn off"), () => { }); Step("battery-ask"); m.Question = null;
+        var hungry = m.Uses[0]; m.Question = (T($"{hungry.Name}을(를) 끌까요?", $"Turn {hungry.Name} off?"), T("지금 닫고, 다음부터 저절로 켜지지 않게 합니다. 지우는 것은 아니어서 아래에서 언제든 다시 켤 수 있습니다.", "It closes now and no longer starts by itself. Nothing is deleted: turn it on again below whenever you need it."), T("끄기", "Turn off"), () => { }); Step("battery-ask"); m.Question = null;
         m.Turn(hungry, false); Step("battery-off");
         m.Page = Page.Awake; Step("awake-off");
         m.SetHours(3); m.SetLid(true); Step("awake-on");

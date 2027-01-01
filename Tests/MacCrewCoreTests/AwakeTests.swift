@@ -15,7 +15,7 @@ import Testing
             #!/bin/sh
             cd '\(dir)'
             case "$1 $2" in
-              "-a disablesleep") echo "$3" >> told; echo "$3" > now; date +%s > when ;;
+              "-a disablesleep") date +%s > when; echo "$3" > now; echo "$3" >> told ;;
               "-g batt") cat batt ;;
               "-g ") echo " SleepDisabled		$(cat now)" ;;
             esac
