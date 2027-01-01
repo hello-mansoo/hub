@@ -24,6 +24,26 @@ public static class Cost
 
     static readonly Process me = Process.GetCurrentProcess();
     static double Cpu() { me.Refresh(); return me.TotalProcessorTime.TotalMilliseconds; }
+    [DllImport("ntdll")] static extern int NtQueryInformationThread(IntPtr thread, int kind, out IntPtr value, int size, IntPtr got);
+    [DllImport("kernel32")] static extern IntPtr OpenThread(uint access, bool inherit, int id);
+    [DllImport("kernel32")] static extern bool CloseHandle(IntPtr h);
+    /// <summary>Whose threads there are: the file their work begins in, what they wait for, and for how long they have been there</summary>
+    static string Threads()
+    {
+        me.Refresh(); var files = me.Modules.Cast<ProcessModule>().ToList();
+        string One(ProcessThread t)
+        {
+            try
+            {
+                IntPtr at = IntPtr.Zero, h = OpenThread(0x40, false, t.Id); if (h != IntPtr.Zero) { NtQueryInformationThread(h, 9, out at, IntPtr.Size, IntPtr.Zero); CloseHandle(h); }
+                string file = files.FirstOrDefault(f => (long)at >= (long)f.BaseAddress && (long)at < (long)f.BaseAddress + f.ModuleMemorySize)?.ModuleName ?? "?";
+                return $"{file}, {(t.ThreadState == System.Diagnostics.ThreadState.Wait ? "waits: " + t.WaitReason : t.ThreadState.ToString())}, {(DateTime.Now - t.StartTime).TotalMinutes:0} min";
+            }
+            catch (Exception) { return "gone"; }
+        }
+        ThreadPool.GetMaxThreads(out int most, out int mostIo); ThreadPool.GetAvailableThreads(out int free, out int freeIo);
+        return $"    pool at work {most - free} + {mostIo - freeIo}\n" + string.Join("\n", me.Threads.Cast<ProcessThread>().Select(One).GroupBy(x => x).OrderByDescending(g => g.Count()).Select(g => $"    {g.Count()} × {g.Key}"));
+    }
     static State Now(bool clean = false)
     {
         if (clean) { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); }
@@ -122,12 +142,12 @@ public static class Cost
                 await Task.Delay(3500);
             }
             // Once in small, so that everything is loaded; what comes on top of that in the long run is what piles up
-            say.WriteLine("-- once, to have everything loaded"); await All(false); await Task.Delay(2000); var first = Now(true);
+            say.WriteLine("-- once, to have everything loaded"); await All(false); await Task.Delay(2000); var first = Now(true); string threads = Threads();
             say.WriteLine("-- and now in earnest"); await All(true); await Task.Delay(2000); var then = Now(true);
 
             say.WriteLine("-- what piled up");
             // Windows lets threads that helped with the work go after some idle seconds. One that is forgotten would stay.
-            if (then.Threads - first.Threads >= 5) { int now = then.Threads; await Task.Delay(40_000); then = Now(true); say.WriteLine($"  threads right after the work {now}, 40 s later {then.Threads}"); }
+            if (then.Threads - first.Threads >= 5) { int now = then.Threads; await Task.Delay(40_000); then = Now(true); say.WriteLine($"  threads right after the work {now}, 40 s later {then.Threads}"); if (then.Threads - first.Threads >= 5) say.WriteLine("  before:\n" + threads + "\n  now:\n" + Threads()); }
             Say($"memory {first.Memory >> 20} → {then.Memory >> 20} MB", then.Memory - first.Memory < 40 << 20);
             Say($"handles {first.Handles} → {then.Handles}, threads {first.Threads} → {then.Threads}", then.Handles - first.Handles < 80 && then.Threads - first.Threads < 5);
             Say($"pictures and brushes {first.Gdi} → {then.Gdi}, windows {first.User} → {then.User}", then.Gdi - first.Gdi < 30 && then.User - first.User < 30);
