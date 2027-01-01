@@ -59,6 +59,8 @@ import MacCrewCore
             // Without a breath now and then, a thousand small things would look like one long pause
             for i in 0..<times { await act(i); if i % 5 == 4 { await rest(0.001) } }
             await rest(0.03); let took = Date().timeIntervalSince(start) * 1000, b = now(), cpu = (b.cpu - a.cpu) * 1000, n = Double(times)
+            // What goes on for ever is there the second time too; something that macOS had it finish is not. The second time counts.
+            if cpu / took >= share, !once { print("    \(number(cpu, 0, 0)) ms of processor in \(number(took / 1000, 0, 0)) s. Once more:"); return await test(name, times, share: share, once: true, act) }
             if watch.pause > 0.25 { print("    the screen stood still for \(number(watch.pause * 1000, 0, 0)) ms, a thread beside it that does nothing for \(number(watch.machine * 1000, 0, 0)) ms. It was \(watch.place.isEmpty ? "not seen" : watch.place)") }
             // When that thread stopped as well, the whole machine did: GitHub's Macs are parts of a busy one. And macOS sometimes waits for its own window server.
             // Neither is this app. Then the same is done once more, and that counts.
