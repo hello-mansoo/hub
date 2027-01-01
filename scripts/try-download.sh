@@ -16,8 +16,11 @@ for look in light dark; do
 done
 # As a browser leaves it
 pkill -x MacCrew; rm -rf /Applications/MacCrew.app ~/Applications/MacCrew.app
-open dist/MacCrew.dmg; sleep 3; open /Volumes/MacCrew/MacCrew.app; sleep 5; screencapture -x "$OUT/offer.png"
-osascript -e 'tell application "System Events" to key code 36' 2>&1 | head -1; sleep 9; screencapture -x "$OUT/after-offer.png"
+open dist/MacCrew.dmg; sleep 3; open /Volumes/MacCrew/MacCrew.app; 
+ask() { osascript -e "tell application \"System Events\" to tell (first process whose bundle identifier is \"com.mansoo.hub\") to $1" 2>&1; }
+for _ in $(seq 20); do sleep 0.5; [ "$(ask 'count windows')" = 1 ] && break; done; sleep 1; screencapture -x "$OUT/offer.png"
+say "it asks, in front of the disk image: $(ask 'get name of buttons of window 1')" '[ "$(ask "get frontmost")" = true ]'
+ask 'click button 1 of window 1' | head -1; for _ in $(seq 30); do sleep 0.5; [ ! -d /Volumes/MacCrew ] && break; done; sleep 1; screencapture -x "$OUT/after-offer.png"
 say "it moved itself into Applications" '[ -d /Applications/MacCrew.app ] && codesign --verify --strict /Applications/MacCrew.app'
 say "and runs from there" 'pgrep -qf "^/Applications/MacCrew.app/Contents/MacOS/MacCrew"'
 say "the disk image is put away" '[ ! -d /Volumes/MacCrew ]'

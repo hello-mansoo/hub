@@ -173,7 +173,7 @@ public static class Pages
             UI.Row(T("아이콘을 늘 보이게 하기", "Keep the icon in sight"), T("윈도우는 새 아이콘을 ^ 안에 숨깁니다. 작업 표시줄 설정의 ‘다른 시스템 트레이 아이콘’에서 WinCrew를 켜세요", "Windows hides new icons behind ^. Turn WinCrew on under “Other system tray icons” in the taskbar settings"), "\uE7B3", Quiet(T("설정 열기", "Open Settings"), () => m.Go("ms-settings:taskbar"))), Rule(),
             UI.Row(T("로그인할 때 열기", "Open at login"), T("창 없이 작업 표시줄에서 시작합니다", "Starts in the taskbar, without a window"), "\uE7E8", UI.Switch(m.AtLogin, T("로그인할 때 열기", "Open at login"), m.SetLogin)), Rule(),
             UI.Row(T("언어", "Language"), null, "\uE774", Segments(new[] { (false, "한국어"), (true, "English") }, Words.English, m.SetEnglish)), Rule(),
-            UI.Row(T("새 버전", "New versions"), T($"지금 버전은 {Shared.Version}입니다. 새로 받은 파일을 열면 이 위에 설치됩니다", $"This is {Shared.Version}. Open a newer download and it installs over this one"), "\uE896", Quiet(T("받는 곳 열기", "Open the page"), () => m.Go(Shared.Page + "/releases/latest"))));
+            UI.Row(T("새 버전", "New versions"), T($"지금 버전은 {Shared.Version}입니다. 새로 받은 파일을 열면 바꿀지 묻습니다", $"This is {Shared.Version}. Open a newer download and it offers to replace this one"), "\uE896", Quiet(T("받는 곳 열기", "Open the page"), () => m.Go(Shared.Page + "#install"))));
         var checks = Column(0, Text(T("WinCrew가 쓰는 시스템 기능을 하나씩 실제로 해 봅니다.", "Tries each part of Windows that WinCrew uses."), Caption, false, "muted"));
         foreach (var c in m.Checks)
         {

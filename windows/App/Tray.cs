@@ -20,7 +20,7 @@ public sealed class Tray : IDisposable
     [DllImport("user32")] static extern UIntPtr SetCoalescableTimer(IntPtr w, UIntPtr id, uint ms, IntPtr f, uint late);
 
     readonly HwndSource window;
-    IntPtr icon; string tip = ""; bool shown; string picture = "";
+    IntPtr icon; string tip = ""; bool shown, wanted; string picture = "";
     public bool Shown => shown; public string Tip => tip; public string Picture => picture;
     public IntPtr Handle => window.Handle;
 
@@ -36,12 +36,23 @@ public sealed class Tray : IDisposable
 
     public void Show(bool on, bool awake, string text)
     {
+        wanted = on;
         if (!on) { if (shown) Do(Delete); shown = false; return; }
         string want = $"tray-{(awake ? "on" : "off")}-{(UI.TaskbarDark ? "dark" : "light")}.ico";
         tip = text;
         if (want != picture) { var old = icon; icon = Load(want); picture = want; if (shown) Do(Modify); if (old != IntPtr.Zero) Native.DestroyIcon(old); }
-        if (shown) Do(Modify); else { shown = Do(Add); Do(Version); }
+        if (shown) Do(Modify); else Put();
     }
+    /// <summary>Right after the sign-in the taskbar may not be there yet, or too busy to answer: then again a little later, a few times</summary>
+    void Put(int again = 5)
+    {
+        shown = Do(Add); if (shown) { Do(Version); return; }
+        if (again == 0 || !Taskbar) return;  // without a taskbar, its message "TaskbarCreated" is what to wait for
+        var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+        t.Tick += (_, _) => { t.Stop(); if (wanted && !shown) Put(again - 1); }; t.Start();
+    }
+    [DllImport("user32", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string kind, string? name);
+    public static bool Taskbar => FindWindow("Shell_TrayWnd", null) != IntPtr.Zero;
     public void Tell(string title, string text) { var i = Data(0x10); i.InfoTitle = Cut(title, 63); i.Info = Cut(text, 255); i.InfoFlags = 4; i.BalloonIcon = icon; Native.Shell_NotifyIcon(Modify, ref i); }
     static string Cut(string s, int n) => s.Length <= n ? s : s.Substring(0, n - 1) + "…";
 
@@ -82,11 +93,11 @@ public sealed class Tray : IDisposable
         else if (m == 0x113) TenMinutes?.Invoke();
         else if (m == 0x1A && b != IntPtr.Zero && Marshal.PtrToStringUni(b) == "ImmersiveColorSet") ThemeChanged?.Invoke();
         else if (m == 0x16 && a != IntPtr.Zero) Ending?.Invoke();  // signing out or shutting down
-        else if (m == taskbarCreated && shown) { shown = Do(Add); Do(Version); }  // Explorer started again
+        else if (m == taskbarCreated && wanted) Put();  // the taskbar is there now, or Explorer started again
         else if (m == ShowMessage) ShowAsked?.Invoke();
         else if (m == QuitMessage) QuitAsked?.Invoke();
         return IntPtr.Zero;
     }
 
-    public void Dispose() { if (shown) Do(Delete); shown = false; window.Dispose(); if (icon != IntPtr.Zero) Native.DestroyIcon(icon); icon = IntPtr.Zero; }
+    public void Dispose() { if (shown) Do(Delete); shown = wanted = false; window.Dispose(); if (icon != IntPtr.Zero) Native.DestroyIcon(icon); icon = IntPtr.Zero; }
 }

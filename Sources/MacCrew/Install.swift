@@ -25,12 +25,12 @@ enum Install {
             ?? t("넣어 두면 내려받은 파일을 지워도 되고, 로그인할 때 저절로 열 수 있습니다.", "Then you can delete the download, and MacCrew can open by itself at login.")
         a.addButton(withTitle: old == nil ? t("넣고 열기", "Move and open") : t("바꾸기", "Replace"))
         a.addButton(withTitle: t("설치하지 않고 열기", "Open without installing"))
-        NSApp.setActivationPolicy(.regular); NSApp.activate()
+        front(a)
         guard a.runModal() == .alertFirstButtonReturn else { return false }
         do { try put(here, to) } catch {
             let e = NSAlert(); e.alertStyle = .warning
             e.messageText = t("옮기지 못했습니다", "Could not move it"); e.informativeText = t("MacCrew 아이콘을 응용 프로그램 폴더로 직접 끌어다 놓으세요. ", "Drag the MacCrew icon into the Applications folder yourself. ") + error.localizedDescription
-            e.runModal(); return false
+            front(e); e.runModal(); return false
         }
         // The copy waits for the end of this one, and puts the disk image away
         let volume = here.hasPrefix("/Volumes/") ? here.split(separator: "/").prefix(2).joined(separator: "/") : ""
@@ -39,6 +39,12 @@ enum Install {
         p.standardOutput = nil; p.standardError = nil
         try? p.run()
         return true
+    }
+
+    /// An app without an icon in the Dock is not brought forward when it is opened, and the question would hide behind the window of the disk image
+    @MainActor static func front(_ a: NSAlert) {
+        NSApp.setActivationPolicy(.regular); a.layout(); a.window.level = .modalPanel; a.window.center(); a.window.orderFrontRegardless()
+        RunLoop.main.perform(inModes: [.modalPanel]) { MainActor.assumeIsolated { NSApp.activate(); a.window.makeKeyAndOrderFront(nil) } }
     }
 
     /// The new one is complete before the old one goes

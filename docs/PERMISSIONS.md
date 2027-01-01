@@ -1,53 +1,64 @@
 # Permissions and safety
 
-MacCrew can delete files, and it can be given Full Disk Access. This page says what keeps that safe, and where it ends.
+MacCrew and WinCrew can delete files, and MacCrew can be given Full Disk Access. This page says what keeps that safe, and where it ends. Both follow the same rules; where the systems differ, it says so.
 
-## What MacCrew may read
+## What they may read
 
 | Layer | What it does |
 |---|---|
-| macOS | Keeps everything of the system (root) and of other accounts shut. MacCrew never asks for an administrator to read. |
-| [`Privacy.swift`](../Sources/MacCrewCore/Privacy.swift) | Places MacCrew never enters, with the permission or without: passwords and keys, Messages, Mail, Safari and cookies, contacts, calendars, health, the search index, `.ssh` and a few more. They count as "not measured". |
-| The code | Reads names, sizes and dates. No code in it opens a file it measures, and nothing is sent anywhere: MacCrew has no network code. |
+| The system | They run as you. Everything of the system and of other accounts stays shut, and they never ask for an administrator to read. |
+| A list: [`Privacy.swift`](../Sources/MacCrewCore/Privacy.swift), [`Privacy.cs`](../windows/Core/Privacy.cs) | Places they never enter, allowed or not: passwords and keys, mail, `.ssh` and more; on the Mac also Messages, Safari and cookies, contacts, calendars, health and the search index. They count as "not measured". |
+| The code | Reads names, sizes and dates. No code opens a file it measures, and nothing is sent anywhere: there is no network code in either app. |
 
-Without Full Disk Access, MacCrew leaves out the folders macOS would ask about one by one (Desktop, Documents, Downloads, other apps' data), so no questions pop up. Caches are still found.
+**Mac.** Without Full Disk Access, MacCrew leaves out the folders macOS would ask about one by one (Desktop, Documents, Downloads, other apps' data), so no questions pop up. Caches are still found.
+**Windows** has no such permission: what you may read, every program you start may read. That is why the list and the code matter there.
 
-## What MacCrew may delete
+## What they may delete
 
-MacCrew deletes as you, never as root. Every path passes [`DeleteRules.swift`](../Sources/MacCrewCore/DeleteRules.swift) twice: when the list is made, and again right before the delete.
+They delete as you, never as root or administrator. Every path passes [`DeleteRules.swift`](../Sources/MacCrewCore/DeleteRules.swift) or [`DeleteRules.cs`](../windows/Core/DeleteRules.cs) twice: when the list is made, and again right before the delete.
 
-- **For good:** only places on a list of things that are made again (caches, `node_modules` of projects nobody touched for a month) and the Trash when you empty it. Ticked for you is only what MacCrew knows by name. The cache of an app it does not know is listed, not ticked. What you untick in an opened row is remembered.
-- **To the Trash only:** your own files in Desktop, Documents, Downloads, Movies, Music and Pictures, and folders that finished work left behind. Never a part of a photo library or an app. Nothing here is ticked for you.
+- **For good:** only places on a list of things that are made again (caches, temporary files, `node_modules` of projects nobody touched for a month) and the Trash or Recycle Bin when you empty it. Ticked for you is only what is known by name. What you untick in an opened row is remembered.
+- **To the Trash or Recycle Bin only:** your own files in Desktop, Documents, Downloads, Movies or Videos, Music and Pictures; on the Mac also folders that finished work left behind. Nothing here is ticked for you.
 - **Nothing else.** Another path is refused, even if a bug put it on the list.
 
-It also refuses
+They also refuse
 
 - a link, or a path that leads somewhere else through a link,
-- anything that belongs to another account,
 - a cache of an app that is open,
 - a folder some program works in, or a project you came back to since the list was made,
-- everything, when it cannot find out what is in use.
+- everything, when they cannot find out what is in use.
 
-Each clean-up is written to `~/Library/Application Support/MacCrew/cleanup-log.jsonl`.
+Each clean-up is written to `cleanup-log.jsonl` in `~/Library/Application Support/MacCrew` or `%LOCALAPPDATA%\WinCrew`.
 
-## When it asks for your password
+## When they ask for more
 
-macOS shows the window; MacCrew never sees the password. Two things need it:
+The system shows the window; the apps never see a password.
 
-| What | What runs as root |
-|---|---|
-| Keep running with the lid closed | `pmset -a disablesleep 1`, and a small loop that sets it back when you turn it off, the time is up, the battery is low or MacCrew is gone |
-| Turn bank programs off or on | `launchctl` for the known jobs, and `kill` for programs in the known folders |
+| | Mac | Windows |
+|---|---|---|
+| Install | Nothing | Nothing: it goes into your own programs folder |
+| Keep running with the lid closed | Your password. As root run `pmset -a disablesleep 1` and a small loop that sets it back | Nothing. What closing the lid does is a setting you may change yourself |
+| Turn programs off or on | Your password, for `launchctl` with the known jobs and `kill` for programs in the known folders | *Do you want to allow…* only for services and for programs set up for everyone. WinCrew then starts once more as administrator, for this one order |
 
-Nothing is installed for this and no rule is left behind. To read the exact scripts: `MacCrew --lid-script /tmp/flag 1` and `MacCrew --bank-script off`.
+- **It always goes back.** The lid setting is put back when you turn it off, when the time is up, when the battery is low, and when the app is gone for any reason. On Windows also at the next sign-in after a power cut. What somebody else changed meanwhile stays as they left it.
+- **The administrator part believes nothing it is told.** It looks up every name again and leaves alone what belongs to Windows or to your antivirus.
+- **Turning off deletes nothing.** On Windows it is the same switch Task Manager has; a service goes back to exactly what it was.
+
+To read the exact scripts on the Mac: `MacCrew --lid-script /tmp/flag 1` and `MacCrew --bank-script off`.
 
 ## Keeping others from borrowing MacCrew's permission
 
-- The app is signed with the hardened runtime, so other programs cannot load code into it.
+- The Mac app is signed with the hardened runtime, so other programs cannot load code into it.
 - Your own tools (the JSON files) are started apart from MacCrew and get only the permissions they were given themselves. `MacCrew --check` tries this.
+
+## The downloads
+
+- `WinCrew.exe` of a release is the file GitHub built and tried for that commit. `MacCrew.dmg` is built and signed on the owner's Mac, because its key must never leave it. The checksums of both are in the [release](https://github.com/hello-mansoo/maccrew/releases/latest).
+- Neither is registered with Apple or Microsoft, which is why both systems ask once. An app you build yourself is not asked about.
+- There is no automatic update, because there is no network code. **Settings and check › New versions** opens the page in your browser.
 
 ## Where it ends
 
 - The signing certificate is self-made and stays in `~/Library/Application Support/MacCrew/signing`, with its password beside it, readable only by you. A program that already runs as you could sign something as MacCrew with it. If you have an Apple Developer ID, build with `MACCREW_SIGN_IDENTITY="Developer ID Application: …"` instead.
 - The last report (`report.json`) contains names of large files, in a folder only your account can read.
-- Turning bank programs off does not remove them. An updater of theirs may start them again: *Tell me when one comes back* looks every ten minutes.
+- Turning a program off does not remove it. An updater of its own may start it again: *Tell me when one comes back* looks every ten minutes.

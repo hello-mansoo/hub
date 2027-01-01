@@ -1,6 +1,6 @@
 # Add your own tool
 
-Any script or app gets a row with a switch in MacCrew through one JSON file. MacCrew does not have to be built again.
+Any script or app gets a row with a switch through one JSON file. Nothing has to be built again. This page shows the Mac; [Windows](#on-windows) differs only in the paths.
 
 Put the file into `~/Library/Application Support/MacCrew/tools` (**Programs › Open the tools folder**), then press **Refresh**.
 
@@ -30,3 +30,21 @@ Put the file into `~/Library/Application Support/MacCrew/tools` (**Programs › 
 - A tool does not get MacCrew's permissions. If it needs a protected folder, macOS asks for the tool itself.
 - A tool should wait for events or run on a schedule. One that checks something every second costs battery all day.
 - Jobs in `~/Library/LaunchAgents` appear under **Login jobs** without a JSON file.
+
+## On Windows
+
+The folder is `%LOCALAPPDATA%\WinCrew\tools` (**Programs › Open the tools folder**). Write `\\` for every `\`. `~\` and `%NAMES%` work at the beginning of a path. There is no `icon`.
+
+```json
+{
+  "id": "photo-backup",
+  "name": "Photo backup",
+  "summary": "Copies new photos to the external disk",
+  "start": ["%SystemRoot%\\System32\\schtasks.exe", "/run", "/tn", "Photo backup"],
+  "stop": ["%SystemRoot%\\System32\\schtasks.exe", "/end", "/tn", "Photo backup"],
+  "status": ["~\\scripts\\photo-backup-running.cmd"],
+  "log": "~\\scripts\\photo-backup.log"
+}
+```
+
+Your own tasks in Task Scheduler appear under **Scheduled jobs** without a JSON file.

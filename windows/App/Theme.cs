@@ -48,7 +48,11 @@ public static class UI
     // ------------------------------------------------------------ pieces
 
     public static TextBlock Text(string text, double size = Body, bool bold = false, string color = "text", bool wrap = true)
-        => new() { Text = text, FontSize = size, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, Foreground = B(color), TextWrapping = wrap ? TextWrapping.Wrap : TextWrapping.NoWrap, TextTrimming = wrap ? TextTrimming.None : TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, LineHeight = Math.Round(size * 1.42), LineStackingStrategy = LineStackingStrategy.BlockLineHeight };
+        => new() { Text = wrap ? Whole(text) : text, FontSize = size, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, Foreground = B(color), TextWrapping = wrap ? TextWrapping.Wrap : TextWrapping.NoWrap, TextTrimming = wrap ? TextTrimming.None : TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, LineHeight = Math.Round(size * 1.42), LineStackingStrategy = LineStackingStrategy.BlockLineHeight };
+
+    /// <summary>Windows would end a line in the middle of a Korean word. A mark without width between its letters keeps the word in one piece.</summary>
+    public static string Whole(string text) => between.Replace(text, "\u2060");
+    static readonly System.Text.RegularExpressions.Regex between = new("(?<=[가-힣])(?=[가-힣])");
 
     public static TextBlock Icon(string glyph, double size = 15, string color = "muted") => new() { Text = glyph, FontFamily = symbols, FontSize = size, Foreground = B(color), VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Center };
 
@@ -147,7 +151,7 @@ public static class UI
     }
     public static ToggleButton Tick(bool on, string name, Action change, bool enabled = true, bool some = false)
     {
-        var box = new Border { Width = 19, Height = 19, CornerRadius = new CornerRadius(6), Background = B(on ? "accent" : "surface"), BorderBrush = B(on ? "accent" : "borderStrong"), BorderThickness = new Thickness(1.5), Child = on ? Icon(some ? "\uE738" : "\uE73E", 11, "onAccent") : null, Opacity = enabled ? 1 : 0.35, Margin = new Thickness(0, 1, 0, 0) };
+        var box = new Border { Width = 19, Height = 19, CornerRadius = new CornerRadius(6), Background = B(on ? "accent" : "surface"), BorderBrush = B("borderStrong"), BorderThickness = new Thickness(on ? 0 : 1.5), Child = on ? Icon(some ? "\uE738" : "\uE73E", 11, "onAccent") : null, Opacity = enabled ? 1 : 0.35, Margin = new Thickness(0, 1, 0, 0) };
         var b = Dress(new ToggleButton { IsThreeState = some }, name, box, change); b.IsChecked = some ? null : on; b.IsEnabled = enabled; b.VerticalAlignment = VerticalAlignment.Top;
         return b;
     }

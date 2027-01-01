@@ -29,8 +29,8 @@ public static class DiskViews
         if (m.Swap >= 500_000_000)
         {
             swap = Text("", 11.5, false, "muted");
-            swap.Inlines.Add(T("‘쓰는 중’에 스왑 ", "“In use” includes ")); swap.Inlines.Add(new Run2(Format.Size(m.Swap)));
-            swap.Inlines.Add(T("가 들어 있습니다. 메모리가 모자랄 때 디스크를 대신 쓰는 자리이고, 크기는 윈도우가 정합니다.", " of swap: disk used in place of memory. Windows chooses its size."));
+            swap.Inlines.Add(Whole(T("‘쓰는 중’에 스왑 ", "“In use” includes "))); swap.Inlines.Add(new Run2(Format.Size(m.Swap)));
+            swap.Inlines.Add(Whole(T("가 들어 있습니다. 메모리가 모자랄 때 디스크를 대신 쓰는 자리이고, 크기는 윈도우가 정합니다.", " of swap: disk used in place of memory. Windows chooses its size.")));
         }
         return Column(9, bar, keys, swap);
     }
