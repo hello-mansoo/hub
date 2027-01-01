@@ -1,0 +1,24 @@
+#!/bin/bash
+# Packs the disk image, opens it, takes a picture of its window, and lets MacCrew move itself into Applications from there.
+# It writes into /Applications and presses keys, so it runs on GitHub's machines only.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+[ "${GITHUB_ACTIONS:-}" = true ] || { echo "Only on GitHub's machines: it writes into /Applications"; exit 1; }
+OUT=${1:-pictures}; mkdir -p "$OUT"; bad=0
+say() { if eval "$2"; then echo "✔ $1"; else echo "✘ $1"; bad=1; fi; }
+./scripts/build.sh --dmg | tail -1 || exit 1
+say "it runs on both kinds of Mac" '[ "$(lipo -archs dist/MacCrew.app/Contents/MacOS/MacCrew | wc -w)" -eq 2 ]'
+[ "$(uname -m)" != arm64 ] || say "the part for Intel Macs works too" 'arch -x86_64 dist/MacCrew.app/Contents/MacOS/MacCrew --check --strict >/tmp/intel.txt 2>&1 || { cat /tmp/intel.txt; false; }'
+for look in light dark; do
+  osascript -e "tell application \"System Events\" to tell appearance preferences to set dark mode to $([ $look = dark ] && echo true || echo false)" 2>&1 | head -1
+  open dist/MacCrew.dmg; sleep 5
+  screencapture -x "$OUT/disk-image-$look.png"; osascript -e 'tell application "Finder" to close every window' >/dev/null 2>&1; hdiutil detach -quiet /Volumes/MacCrew || hdiutil detach -quiet -force /Volumes/MacCrew
+done
+# As a browser leaves it
+pkill -x MacCrew; rm -rf /Applications/MacCrew.app ~/Applications/MacCrew.app
+open dist/MacCrew.dmg; sleep 3; open /Volumes/MacCrew/MacCrew.app; sleep 5; screencapture -x "$OUT/offer.png"
+osascript -e 'tell application "System Events" to key code 36' 2>&1 | head -1; sleep 9; screencapture -x "$OUT/after-offer.png"
+say "it moved itself into Applications" '[ -d /Applications/MacCrew.app ] && codesign --verify --strict /Applications/MacCrew.app'
+say "and runs from there" 'pgrep -qf "^/Applications/MacCrew.app/Contents/MacOS/MacCrew"'
+say "the disk image is put away" '[ ! -d /Volumes/MacCrew ]'
+pkill -x MacCrew; exit $bad

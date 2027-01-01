@@ -106,6 +106,9 @@ jobs:
       - name: Pictures of every screen
         if: ${{ !cancelled() }}
         run: dist/MacCrew.app/Contents/MacOS/MacCrew --film pictures
+      - name: The download, opened and installed as a person would
+        if: ${{ !cancelled() }}
+        run: ./scripts/try-download.sh pictures
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with: { name: "screens-macos-${{ matrix.macos }}", path: pictures, if-no-files-found: ignore }

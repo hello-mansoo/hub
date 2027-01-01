@@ -13,6 +13,7 @@ import SwiftUI
     init(model: Model) { self.model = model }
 
     func applicationDidFinishLaunching(_ n: Notification) {
+        if !model.demo && Install.offer() { exit(0) }
         // One MacCrew is enough: two icons confuse, and two would both look after the lid. The one already running shows its window.
         if !model.demo, let other = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "").first(where: { $0.processIdentifier != getpid() && $0.activationPolicy != .prohibited }), let url = other.bundleURL {
             NSWorkspace.shared.openApplication(at: url, configuration: .init()) { _, _ in DispatchQueue.main.async { exit(0) } }
