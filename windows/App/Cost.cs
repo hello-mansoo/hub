@@ -102,6 +102,20 @@ public static class Cost
                 // The measuring that WinCrew began by itself when its window opened
                 m.Ending(); for (int i = 0; i < 300 && m.Progress != null; i++) await Task.Delay(200);
                 if (m.Progress != null) Say("the measuring ends when it is stopped", false);
+                // As a person does it: an idle project, the button, and what WinCrew does afterwards
+                string project = Paths.Home + @"\wincrew-cost-project", modules = project + @"\node_modules";
+                await Task.Run(() =>
+                {
+                    for (int d = 0; d < 50; d++) { string p = $@"{modules}\lib{d}"; Directory.CreateDirectory(p); for (int f = 0; f < 20; f++) File.WriteAllBytes($@"{p}\{f}.js", new byte[4096]); }
+                    foreach (string f in new[] { "package.json", "package-lock.json" }) File.WriteAllText(project + @"\" + f, "{}");
+                    var t = DateTime.UtcNow.AddDays(-90); var top = new DirectoryInfo(project); foreach (var f in top.GetFileSystemInfos("*", SearchOption.AllDirectories)) { f.CreationTimeUtc = t; f.LastWriteTimeUtc = t; } top.CreationTimeUtc = t; top.LastWriteTimeUtc = t;
+                });
+                var item = new DiskItem { Id = "cost", Title = new Words("cost"), Act = Act.Remove, Paths = { modules }, Places = { modules }, Bytes = 4_096_000 };
+                m.Report ??= new DiskReport { At = DateTime.UtcNow, Total = Volume.Now().Total, Free = Volume.Now().Free }; m.Report.Items.Add(item); m.Outcome = null;
+                await Case("pressing Delete, and the 3 s after it", 1, async _ => { m.Clean(new() { item }); for (int i = 0; i < 3000 && m.Outcome == null; i++) await Task.Delay(20); await Task.Delay(3000); });
+                if (Directory.Exists(modules) || m.Outcome?.Results[0].Ok != true || m.Report.Items.Contains(item)) Say("what was deleted is gone and no longer in the list: " + m.Outcome?.Results[0].Message.En, false);
+                if (m.Progress != null) Say("the whole disk is not measured again after a delete", false);
+                Directory.Delete(project, true);
                 await Task.Delay(3500);
             }
             // Once in small, so that everything is loaded; what comes on top of that in the long run is what piles up
@@ -125,7 +139,7 @@ public static class Cost
             broken.Close();
         }
         catch (Exception x) { Say(x.ToString(), false); }
-        finally { m.Prefs.TurnedOff.Remove(@"C:\nothing\here.exe"); m.Save(); try { if (Directory.Exists(place)) Directory.Delete(place, true); } catch (Exception) { } }
+        finally { m.Prefs.TurnedOff.Remove(@"C:\nothing\here.exe"); m.Save(); try { if (Directory.Exists(place)) Directory.Delete(place, true); if (Directory.Exists(Paths.Home + @"\wincrew-cost-project")) Directory.Delete(Paths.Home + @"\wincrew-cost-project", true); } catch (Exception) { } }
         watch.End(); s.Tray.Dispose(); Environment.Exit(bad == 0 ? 0 : 1);
     }
 }
