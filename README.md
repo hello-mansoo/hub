@@ -120,7 +120,7 @@ xcode-select --install
 A window opens: press **Install** and wait. If it says the tools are already installed, go on. Then check:
 
 ```bash
-swift --version     # must say 6.0 or higher
+swift --version     # must say 6.1 or higher
 ```
 
 If the number is lower, update the tools in **System Settings › General › Software Update**.

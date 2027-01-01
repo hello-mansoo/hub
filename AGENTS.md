@@ -35,7 +35,7 @@ In the same commit, without being asked:
 - **Nothing without an end.** A file of ours holds a number of lines, a list kept in memory has a limit, a loop that tries again counts. An error while drawing must not draw again for ever (`Brake`).
 - **Windows.** Only what Windows 10 1903 has without a download. No package in `WinCrew.csproj`. Put back every setting that is changed, also after a crash.
 - **macOS 27.** Status item clicks go through the button's own target and action, never an attached menu. Do not read `TCC.db`. See [docs/MACOS_27.md](docs/MACOS_27.md).
-- **Updates.** `Updates` of crewkit and `Updates.cs` are the only network code. `Station` of crewkit, which talks to a server, is not for MacCrew. Never use a download whose signature was not checked. The keys in `~/Library/Application Support/MacCrew/signing` are never replaced: installed apps accept nothing signed with another one.
+- **Updates.** `Updates` of crewkit and `Updates.cs` are the only network code. `Station` of crewkit, which talks to a server, is not for MacCrew: `traits: []` in `Package.swift` leaves it out. Never use a download whose signature was not checked. The keys in `~/Library/Application Support/MacCrew/signing` are never replaced: installed apps accept nothing signed with another one.
 - **Words.** Every visible sentence in Korean and English: `t("…", "…")` or `Words("…", "…")`. Plain and short.
 - **Look.** Colours and sizes only from crewkit's `UI`. `shared/theme.json` has the same colours for Windows, and a test compares them. Blue means "you can act here" or "you are here".
 - **No personal data** in code, tests, pictures or documents.

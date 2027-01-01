@@ -14,6 +14,7 @@ import Testing
         #expect(Updates.changes("1.2.3") == "https://github.com/hello-mansoo/maccrew/releases/tag/v1.2.3")
         #expect(Problems.about.hasPrefix("MacCrew \(Shared.version) · macOS "))
     }
+    @Test func nothingHereTalksToAServer() { let there = NSClassFromString("CrewKit.Station") != nil; #expect(!there, "traits: [] is missing in Package.swift") }
     @Test func onlyAHigherNumberIsNewer() {
         #expect(Updates.newer("1.10.0", than: "1.9.9")); #expect(Updates.newer("2.0.0", than: "1.99.99"))
         for v in ["1.4.0", "1.3.9", "0.9.9", "1.5", "v1.5.0", "1.5.0/../..", "", "1.5.0-beta", "-1.5.0"] { #expect(!Updates.newer(v, than: "1.4.0"), "\(v)") }
