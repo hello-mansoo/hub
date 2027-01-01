@@ -229,12 +229,20 @@ Useful from a terminal, all read-only: `--scan`, `--battery`, `--check`. The pro
 
 Neither app polls. The system tells them when the lid or the power source changes. One timer runs every ten minutes, and the system may shift it to run together with others. Every sixth time it also reads the number of the newest version from GitHub: about 0.05 s of CPU. A computer that sleeps is not woken for it.
 
-| | Left alone | Memory | Download |
-|---|---|---|---|
-| MacCrew, M1 MacBook Air, window open | 0.03 s of CPU in 45 s | 17 MB | 2 MB |
-| WinCrew, Windows 11 and Server 2022 and 2025 | 0 ms of CPU in 60 s | 4 to 6 MB in use, 35 to 61 MB set aside | 0.5 MB |
+What everything costs is tried with every change, on GitHub's machines (`--cost`: each thing many times over, then a look at what has piled up):
 
-Reading the whole disk is the one heavy thing (about 75 seconds of CPU for 440 GB on the Mac). It runs at low priority, once a day at most by itself, and only while plugged in, except for the very first time. The Windows numbers come from GitHub's machines and are measured again with every change.
+| | WinCrew: Windows 11 on ARM, Server 2022 and 2025 | MacCrew: macOS 26 |
+|---|---|---|
+| Left alone | 0 to 16 ms of CPU in 15 s, nothing read or written | 32 ms of CPU in 15 s, nothing read or written |
+| The ten-minute clock, a month of it (4,320 times) | 1 to 2 ms of CPU each | 3 ms of CPU each |
+| Panel opened and closed 50 times, window 30 times, 300 changes of page | the screen never stood still for more than 0.26 s | never for more than 0.11 s |
+| Afterwards | memory +5 to +6 MB, as many open handles as before | +3 MB, as many open files as before |
+| Its own files | settings, the last result, two lists of at most 200 lines | the same |
+| Download | 0.6 MB | 2 MB |
+
+The first opening after a start takes longer, one to two seconds on those machines, because the system loads what draws the window.
+
+Reading the whole disk is the one heavy thing (about 75 seconds of CPU for 440 GB on the Mac). It runs at low priority, once a day at most by itself, and only while plugged in, except for the very first time. On a slow disk WinCrew also takes short rests, so that other programs do not wait for it; it needs longer then. What was not tried: an old hard disk with moving parts.
 
 ## Contributing
 

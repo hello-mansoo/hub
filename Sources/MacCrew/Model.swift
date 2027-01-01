@@ -178,7 +178,8 @@ struct BarApp: Identifiable, Equatable {
         let full = access, w = Scanner.walker(full: full), kept = kept, used = max(1, Volume.now().total - Volume.now().free)
         walker = w
         Task {
-            let watch = Task { while !Task.isCancelled { try? await Task.sleep(for: .milliseconds(400)); progress = min(0.97, Double(w.bytesSoFar) / Double(used)) } }
+            // Cancelling wakes the sleep at once: without the second look it would write 97% after the end, and the page would measure for ever
+            let watch = Task { while !Task.isCancelled { try? await Task.sleep(for: .milliseconds(400)); if Task.isCancelled { break }; progress = min(0.97, Double(w.bytesSoFar) / Double(used)) } }
             let around = await Task.detached { AppWatch.surroundings() }.value
             if first {
                 var r = await Task.detached { Scanner.report(Scanner.quick(), around, kept: kept) }.value
