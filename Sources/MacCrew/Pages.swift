@@ -82,6 +82,7 @@ struct HomePage: View {
                 }.frame(maxWidth: .infinity, alignment: .leading)
                 Alpaca(name: model.lidOn ? "awake" : "broom", width: 168)
             }.padding(.horizontal, 24).padding(.vertical, 20).background { UI.surface; Dots() }.clipShape(RoundedRectangle(cornerRadius: 20)).overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(UI.border))
+            UpdateNote()
             if model.systemChanged { SystemChangedNote() }
             OutcomeNote()
             if let r = model.report {
@@ -234,8 +235,49 @@ struct SystemChangedNote: View {
     }
 }
 
+/// A newer MacCrew is out, or has just taken the place of the older one
+struct UpdateNote: View {
+    @EnvironmentObject var model: Model
+    var body: some View {
+        if model.updateStep == .updated {
+            HStack(spacing: 9) {
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(UI.green)
+                Text(t("업데이트했습니다. 지금 버전은 \(Updates.version)입니다", "Updated. This is \(Updates.version)")).font(UI.bodyBold).foregroundStyle(UI.text).frame(maxWidth: .infinity, alignment: .leading)
+                Button(t("바뀐 점", "What is new")) { model.showChanges(Updates.version) }.buttonStyle(QuietButton())
+                Button { model.updateStep = .idle } label: { Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(UI.muted) }.buttonStyle(.plain).accessibilityLabel(t("닫기", "Close"))
+            }.padding(12).background(UI.tintGreen, in: RoundedRectangle(cornerRadius: 12))
+        } else if let v = model.newer {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(t("새 버전이 나왔습니다: \(v)", "A new version is out: \(v)")).font(UI.bodyBold).foregroundStyle(UI.text)
+                    Text(line).font(UI.caption).foregroundStyle(UI.muted).fixedSize(horizontal: false, vertical: true)
+                }.frame(maxWidth: .infinity, alignment: .leading)
+                Button(t("바뀐 점", "What is new")) { model.showChanges(v) }.buttonStyle(QuietButton())
+                UpdateButton()
+            }.padding(12).background(UI.accentSoft, in: RoundedRectangle(cornerRadius: 12))
+        }
+    }
+    private var line: String {
+        if case .failed(let why) = model.updateStep { return why }
+        if model.updateStep == .fetching { return t("받고 있습니다. 곧 새 버전으로 다시 열립니다", "On its way. The new version opens in a moment") }
+        return model.lidOn || model.screenOn ? t("받아서 바꾸고 다시 엽니다. 깨어 있기는 꺼지니 다시 켜세요", "Fetches it, replaces this one and opens again. Stay awake goes off: turn it on again")
+            : t("받아서 바꾸고 다시 엽니다. 설정은 그대로 남습니다", "Fetches it, replaces this one and opens again. Your settings stay")
+    }
+}
+struct UpdateButton: View {
+    @EnvironmentObject var model: Model
+    var body: some View {
+        Button(model.updateStep == .fetching ? t("받는 중", "Fetching") : t("업데이트", "Update")) { model.update() }.buttonStyle(PrimaryButton()).disabled(model.updateStep == .fetching || model.cleaning != nil)
+    }
+}
+
 struct SettingsPage: View {
     @EnvironmentObject var model: Model
+    private var about: String {
+        if let v = model.newer { return t("새 버전이 나왔습니다: \(v)", "A new version is out: \(v)") }
+        if case .failed(let why) = model.updateStep { return why }
+        return model.updateStep == .current ? t("지금 버전은 \(Updates.version)이고, 가장 새 버전입니다", "This is \(Updates.version), the newest one") : t("지금 버전은 \(Updates.version)입니다", "This is \(Updates.version)")
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             PageHead(t("설정과 점검", "Settings and check"), "MacCrew \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") · macOS \(SelfCheck.system)") { EmptyView() }
@@ -249,9 +291,13 @@ struct SettingsPage: View {
                     Line()
                     Row(title: t("언어", "Language"), icon: "globe") { Segments(options: [(false, "한국어"), (true, "English")], value: $model.english) }
                     Line()
-                    Row(title: t("새 버전", "New versions"), note: t("지금 버전은 \(Shared.version)입니다. 새로 받은 파일을 열면 바꿀지 묻습니다", "This is \(Shared.version). Open a newer download and it offers to replace this one"), icon: "arrow.down.circle") {
-                        Button(t("받는 곳 열기", "Open the page")) { NSWorkspace.shared.open(URL(string: Shared.page + "#install")!) }.buttonStyle(QuietButton())
+                    Row(title: t("새 버전", "New versions"), note: about, icon: "arrow.down.circle") {
+                        if case .failed = model.updateStep { Button(t("받는 곳 열기", "Open the page")) { NSWorkspace.shared.open(URL(string: Shared.page + "#install")!) }.buttonStyle(QuietButton()) }
+                        if model.newer != nil { UpdateButton() }
+                        else { Button(model.updateStep == .looking ? t("확인 중", "Looking") : t("확인하기", "Look now")) { model.lookForNew(asked: true) }.buttonStyle(QuietButton()).disabled(model.updateStep == .looking) }
                     }
+                    Line()
+                    Row(title: t("새 버전이 나오면 알려 주기", "Tell me about new versions"), note: t("앱을 열 때 하루에 한 번만 GitHub에서 버전 번호를 읽습니다", "Reads the version number on GitHub when you open the app, at most once a day"), icon: "bell") { Switch(on: model.tellNew, name: t("새 버전이 나오면 알려 주기", "Tell me about new versions")) { model.tellNew = $0 } }
                 }
             }
             HStack { Text(t("macOS 업데이트 뒤 점검", "After a macOS update")).font(UI.title).foregroundStyle(UI.text); Spacer()
@@ -289,6 +335,7 @@ struct PopoverView: View {
                 Spacer()
                 Button(action: openWindow) { Label(t("창으로 열기", "Open window"), systemImage: "macwindow") }.buttonStyle(QuietButton())
             }
+            UpdateNote()
             OutcomeNote()
             if let r = model.report {
                 DiskBar(report: r)

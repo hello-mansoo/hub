@@ -27,6 +27,7 @@ import SwiftUI
         popover.contentViewController = host
         model.changed = { [weak self] in self?.drawIcon() }
         drawIcon()
+        if CommandLine.arguments.contains("--updated") { model.updateStep = .updated }
         // Opened by macOS at login: stay in the menu bar. Opened by a person: show the window, icon or no icon.
         let event = NSAppleEventManager.shared().currentAppleEvent
         let atLogin = event?.eventID == kAEOpenApplication && event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem

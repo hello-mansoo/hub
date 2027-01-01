@@ -27,6 +27,7 @@ import SwiftUI
         func step(_ name: String) { n += 1; shoot(String(format: "%02d-", n) + name, WindowView(), window) }
         shoot("popover", PopoverView {}, nil)
         m.page = .home; step("home")
+        m.newest = "9.0.0"; shoot("update", WindowView(), window); shoot("update-popover", PopoverView {}, nil); m.page = .settings; shoot("update-settings", WindowView(), window); m.newest = nil
         m.page = .disk; step("disk")
         let projects = m.items(.safe).first { $0.id == "idle-modules" }!
         m.unfolded = [projects.id]; m.toggle(projects.pieces[2], of: projects); shoot("projects", WindowView(), window)

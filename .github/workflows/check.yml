@@ -69,11 +69,15 @@ jobs:
         timeout-minutes: 3
         run: $EXE --film pictures && $EXE --film pictures/dark --dark && $EXE --film pictures/korean --korean
       - uses: actions/upload-artifact@v4
-        if: matrix.part == 'app' && !cancelled()
-        with: { name: "screens-windows-${{ matrix.windows.id }}", path: pictures, if-no-files-found: ignore }
-      - uses: actions/upload-artifact@v4
         if: matrix.part == 'app' && matrix.windows.id == '2025'
         with: { name: WinCrew, path: windows/bin/Release/net48/WinCrew.exe, if-no-files-found: error }
+      - name: An old version updates itself
+        if: matrix.part == 'app' && !cancelled()
+        timeout-minutes: 5
+        run: ./scripts/try-update.sh pictures
+      - uses: actions/upload-artifact@v4
+        if: matrix.part == 'app' && !cancelled()
+        with: { name: "screens-windows-${{ matrix.windows.id }}", path: pictures, if-no-files-found: ignore }
 
   check:
     strategy:
@@ -109,6 +113,10 @@ jobs:
       - name: The download, opened and installed as a person would
         if: ${{ !cancelled() }}
         run: ./scripts/try-download.sh pictures
+      - name: An old version updates itself
+        if: ${{ !cancelled() }}
+        timeout-minutes: 4
+        run: ./scripts/try-update.sh pictures
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with: { name: "screens-macos-${{ matrix.macos }}", path: pictures, if-no-files-found: ignore }

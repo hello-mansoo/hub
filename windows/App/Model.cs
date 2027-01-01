@@ -21,6 +21,10 @@ public sealed class Prefs
     public bool ShowIcon { get; set; } = true;
     public bool? English { get; set; }
     public string? CheckedSystem { get; set; }
+    /// <summary>The newest version, as of the last look</summary>
+    public string? Newest { get; set; }
+    public DateTime? LookedForNew { get; set; }
+    public bool TellNew { get; set; } = true;
     /// <summary>Say so when a program that was turned off runs again</summary>
     public bool Watch { get; set; } = true;
     /// <summary>Turned off here (program files); running anyway means something started them</summary>
@@ -72,6 +76,10 @@ public sealed class Model
     public Dictionary<string, bool> ToolOn = new();
     public List<string> ToolProblems = new();
     public string? ProgramNote;
+    // new versions
+    public enum UpdateStep { Idle, Looking, Current, Fetching, Failed, Updated }
+    public UpdateStep Updating;
+    public string? UpdateProblem;
     // settings
     public bool AtLogin, Checking;
     public List<Check> Checks = new();
@@ -130,7 +138,7 @@ public sealed class Model
     {
         if (Demo) return;
         Running = Crew.Programs.RunningFiles();
-        Tick(); RefreshPrograms(); LookAtUse(); Draw();
+        Tick(); RefreshPrograms(); LookAtUse(); LookForNew(); Draw();
         // Measuring reads a million names. On battery a person decides when to do it again.
         if (Report == null || Report.Partial || (DateTime.UtcNow - Report.At).TotalDays > 1 && !Power.OnBattery) Scan();
     }
@@ -376,6 +384,36 @@ public sealed class Model
     public void SetLogin(bool on) { if (!Demo) Startup.OpenAtLogin(on, self); AtLogin = on; Draw(); }
     public void SetIcon(bool on) { Prefs.ShowIcon = on; Save(); Draw(); IconChanged?.Invoke(); }
     public void SetEnglish(bool on) { Words.English = on; Prefs.English = on; Save(); Draw(); IconChanged?.Invoke(); }
+
+    // ------------------------------------------------------------ new versions
+
+    public string? Newer => Prefs.Newest is { } v && Updates.Newer(v, Shared.Version) ? v : null;
+    /// <summary>Asked by the person, or because WinCrew was opened: then at most once a day, and silent when there is no network</summary>
+    public async void LookForNew(bool asked = false)
+    {
+        if (Demo || Updating is UpdateStep.Looking or UpdateStep.Fetching) return;
+        if (!asked && (!Prefs.TellNew || Prefs.LookedForNew is { } t && Math.Abs((DateTime.UtcNow - t).TotalDays) < 1)) return;
+        var was = Updating; Updating = UpdateStep.Looking; if (asked) Draw();
+        try { Prefs.Newest = (await Task.Run(Updates.Latest)).Version; Prefs.LookedForNew = DateTime.UtcNow; Save(); Updating = was == UpdateStep.Updated ? was : asked && Newer == null ? UpdateStep.Current : UpdateStep.Idle; }
+        catch (Exception x) { Updating = asked ? UpdateStep.Failed : was; if (asked) UpdateProblem = x.Message; }
+        Draw();
+    }
+    public void ShowChanges(string v) { if (!Demo) Go(Updates.Changes(v)); }
+    public async void Update()
+    {
+        if (Demo || Cleaning != null || Updating == UpdateStep.Fetching) return;
+        Updating = UpdateStep.Fetching; Draw();
+        try
+        {
+            // By now there may be one that is newer still
+            var (version, signature) = await Task.Run(Updates.Latest); Prefs.Newest = version; Save();
+            if (Newer == null) Updating = UpdateStep.Current;
+            else await Task.Run(() => Updates.Start(Updates.Fetch(version, signature)));  // it asks this one to end
+        }
+        catch (Exception x) { Updating = UpdateStep.Failed; UpdateProblem = x.Message; }
+        Draw();
+    }
+
     /// <summary>Windows changed since everything was last tried</summary>
     public bool SystemChanged => !Demo && Prefs.CheckedSystem is { } s && s.Split('(')[0] != SelfCheck.System.Split('(')[0];
     public async void Check()

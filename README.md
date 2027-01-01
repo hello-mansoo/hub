@@ -23,7 +23,7 @@ macOS 15 or newer, Apple silicon or Intel.
 1. **[Download MacCrew.dmg](https://github.com/hello-mansoo/maccrew/releases/latest/download/MacCrew.dmg)**, open it, and drag the alpaca onto the **Applications** folder.
 2. Open **MacCrew** in Applications. The first time, macOS says *“MacCrew” Not Opened*. Press **Done** (not *Move to Trash*).
 3. Open **System Settings › Privacy & Security**, scroll down to *Security*, press **Open Anyway** and enter the password of your Mac. The button stays there for about an hour after step 2.
-4. The alpaca now sits in the menu bar at the top right. macOS does not ask again until you download a newer version.
+4. The alpaca now sits in the menu bar at the top right. macOS does not ask again.
 
 <details><summary>Rather one line in Terminal, without the question of step 2?</summary>
 
@@ -31,8 +31,7 @@ macOS 15 or newer, Apple silicon or Intel.
 curl -fsSL https://raw.githubusercontent.com/hello-mansoo/maccrew/main/scripts/get.sh | sh
 ```
 
-[What it does](scripts/get.sh): downloads the same file, puts MacCrew into Applications and opens it. The same line updates it later.
-</details>
+[What it does](scripts/get.sh): downloads the same file, puts MacCrew into Applications and opens it. </details>
 
 ### Windows
 
@@ -53,7 +52,7 @@ Because nobody has paid Apple or Microsoft to vouch for this app. It says nothin
 
 | To | Mac | Windows |
 |---|---|---|
-| Update | Download again and drag it over the old one; steps 2 and 3 once more. The line for Terminal needs neither | Download again, open it, press **Replace** |
+| Update | Press **Update** when MacCrew says that a new version is out. It fetches it, replaces itself and opens again. No warning, no password | The same button in WinCrew |
 | Open at login | **Settings and check › Open at login** | Ticked when you install; the same switch in **Settings and check** |
 | See large files everywhere | **System Settings › Privacy & Security › Full Disk Access** → turn on **MacCrew** ([what it may do with it](docs/PERMISSIONS.md)) | Nothing to do |
 | Remove | Turn off *Open at login* and *Stay awake*, quit it (right click on the icon), then move it from Applications to the Trash | **Settings › Apps › WinCrew › Uninstall** |

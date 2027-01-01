@@ -1,0 +1,27 @@
+# After a release: an older WinCrew finds it on GitHub and replaces itself, as it will on the PCs of people.
+# A MacCrew built here has another signature than the released one, so the Mac is tried on the owner's Mac.
+name: Released
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  update:
+    strategy:
+      fail-fast: false
+      matrix: { runner: [windows-2022, windows-2025] }
+    name: Update on ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - run: ./scripts/try-update.sh --real pictures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "${{ matrix.runner }}", path: pictures, if-no-files-found: ignore }

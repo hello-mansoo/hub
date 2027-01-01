@@ -1,7 +1,7 @@
 // Made by scripts/shared.py from shared/*.json. Change it there.
 
 public enum Shared {
-    public static let version = "1.3.0"
+    public static let version = "1.4.0"
     public static let page = "https://github.com/hello-mansoo/maccrew"
 
     /// Light, dark

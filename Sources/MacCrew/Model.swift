@@ -62,6 +62,12 @@ struct BarApp: Identifiable, Equatable {
     @Published var checking = false
     @Published var checkedSystem: String? { didSet { store.set(checkedSystem, forKey: "checkedSystem") } }
 
+    // new versions
+    enum UpdateStep: Equatable { case idle, looking, current, fetching, failed(String), updated }
+    @Published var newest: String? { didSet { store.set(newest, forKey: "newest") } }
+    @Published var updateStep = UpdateStep.idle
+    @Published var tellNew: Bool { didSet { store.set(tellNew, forKey: "tellNew") } }
+
     /// Pieces of an item a person wants to keep, such as one project. Remembered, so that the next look leaves them alone too.
     @Published var leftOut: Set<String> { didSet { store.set(leftOut.sorted(), forKey: "leftOut") } }
     @Published var swap = Swap(bytes: 0, used: 0)
@@ -93,6 +99,8 @@ struct BarApp: Identifiable, Equatable {
         if let e = store.object(forKey: "english") as? Bool { Words.english = e }
         english = Words.english
         checkedSystem = store.string(forKey: "checkedSystem")
+        newest = store.string(forKey: "newest")
+        tellNew = store.object(forKey: "tellNew") as? Bool ?? true
         bankWatch = store.object(forKey: "bankWatch") as? Bool ?? true
         banksOff = Set(store.stringArray(forKey: "banksOff") ?? [])
         if demo { Demo.fill(self); return }
@@ -134,6 +142,7 @@ struct BarApp: Identifiable, Equatable {
         tick()
         refreshPrograms()
         lookAtUse()
+        lookForNew()
         guard let r = report else { return scan() }
         if access && r.partial == true { return scan() }
         // Measuring reads a million files. On battery a person decides when to do it again.
@@ -366,6 +375,36 @@ struct BarApp: Identifiable, Equatable {
         do { on ? try SMAppService.mainApp.register() : try SMAppService.mainApp.unregister() } catch { programNote = error.localizedDescription }
         atLogin = SMAppService.mainApp.status == .enabled
     }
+
+    // MARK: new versions
+
+    var newer: String? { newest.flatMap { Updates.newer($0, than: Updates.version) ? $0 : nil } }
+    /// Asked by the person, or because MacCrew was opened: then at most once a day, and silent when there is no network
+    func lookForNew(asked: Bool = false) {
+        guard !demo, updateStep != .looking, updateStep != .fetching else { return }
+        if !asked && (!tellNew || Date().timeIntervalSince(store.object(forKey: "lookedForNew") as? Date ?? .distantPast) < 86400) { return }
+        let was = updateStep
+        updateStep = .looking
+        Task {
+            do { newest = try await Updates.latest(); store.set(Date(), forKey: "lookedForNew"); updateStep = was == .updated ? was : asked && newer == nil ? .current : .idle }
+            catch { updateStep = asked ? .failed(error.localizedDescription) : was }
+        }
+    }
+    func showChanges(_ v: String) { if !demo { NSWorkspace.shared.open(URL(string: Updates.changes(v))!) } }
+    func update() {
+        guard !demo, cleaning == nil, updateStep != .fetching else { return }
+        updateStep = .fetching
+        Task {
+            do {
+                // By now there may be one that is newer still
+                newest = try await Updates.latest()
+                guard let v = newer else { updateStep = .current; return }
+                try await Install.update(to: v)
+                NSApp.terminate(nil)
+            } catch { updateStep = .failed(error.localizedDescription) }
+        }
+    }
+
     /// macOS changed since everything was last tried
     var systemChanged: Bool { checkedSystem != nil && checkedSystem != SelfCheck.system }
     func check() {

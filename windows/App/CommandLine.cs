@@ -17,7 +17,7 @@ public static class CommandLine
         if (After("--admin") is { } order) return Switch.AsAdmin(order);
         if (After("--guard") is { } pid) { LidAwake.Guard(int.Parse(pid)); return 0; }
         if (a.Contains("--restore")) { if (LidAwake.Orphaned) LidAwake.Restore(); return 0; }
-        if (a.Contains("--scan") || a.Contains("--check") || a.Contains("--battery") || a.Contains("--starters")) Talk();
+        if (a.Contains("--scan") || a.Contains("--check") || a.Contains("--battery") || a.Contains("--starters") || a.Contains("--update")) Talk();
         if (a.Contains("--scan")) { Scan(a.Contains("--quick"), a.Contains("--places")); return 0; }
         if (a.Contains("--check"))
         {
@@ -32,6 +32,16 @@ public static class CommandLine
             foreach (var u in all.Where(u => u.Running).OrderByDescending(u => u.Now).Take(20)) Console.WriteLine($"{Math.Round((u.Now ?? 0) * 100)}%\t{Format.Span(u.PerDay)}\t{u.Name}\t{Known.About(u)?.Text}{(Known.Guarded(u) ? "" : " [x]")}{(u.AtStart ? " [starts by itself]" : "")}");
             Console.WriteLine($"{watch.ElapsedMilliseconds - 2000} ms besides the two seconds");
             return 0;
+        }
+        if (a.Contains("--update"))
+        {
+            try
+            {
+                var (version, signature) = Updates.Latest();
+                if (!Updates.Newer(version, Shared.Version)) { Console.WriteLine($"{Shared.Version} is the newest"); return 0; }
+                Console.WriteLine($"{Shared.Version} → {version}"); Updates.Start(Updates.Fetch(version, signature)); return 0;
+            }
+            catch (Exception x) { Console.WriteLine("✘ " + x.Message); return 1; }
         }
         if (a.Contains("--starters")) { foreach (var s in Startup.Read()) Console.WriteLine($"{(s.On ? "on " : "off")} {s.Kind} {s.Id} · {s.When.En} · {s.Program}"); return 0; }
         return null;

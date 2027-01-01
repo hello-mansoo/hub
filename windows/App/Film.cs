@@ -35,6 +35,7 @@ public static class Film
         Shoot("setup", Pages.Setup(null, false, null, true, _ => { }, () => { }, () => { }), null);
         Shoot("popover", Pages.Popover(m, () => { }), null);
         m.Page = Page.Home; Step("home");
+        m.Prefs.Newest = "9.0.0"; Window("update"); Shoot("update-popover", Pages.Popover(m, () => { }), null); m.Page = Page.Settings; Window("update-settings"); m.Prefs.Newest = null;
         m.Page = Page.Disk; Step("disk");
         var projects = m.Items(Tier.Safe).First(i => i.Id == "idle-modules"); m.Unfolded.Add(projects.Id); m.Toggle(projects.Pieces[2], projects); Window("projects");
         m.Unfolded.Clear(); m.Toggle(projects);
