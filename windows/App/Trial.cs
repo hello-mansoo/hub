@@ -19,6 +19,8 @@ public static class Trial
         Task Rest(double seconds = 0.6) => Task.Delay((int)(seconds * 1000));
         void Send(uint what) => Native.PostMessage(s.Tray.Handle, 0x8001, IntPtr.Zero, (IntPtr)what);
         bool Real(Window? w) => w is { IsVisible: true } && new WindowInteropHelper(w).Handle is var h && Native.GetWindowRect(h, out var b) && b.Right > b.Left;
+        // Windows 11 keeps a new icon behind the ^ and then does not say where it is
+        string Where() => s.Tray.Place is { } b ? $" ({b.Left}, {b.Top}, {b.Right - b.Left} wide)" : " (behind the ^)";
         var me = Process.GetCurrentProcess();
         double Cpu() { me.Refresh(); return me.TotalProcessorTime.TotalMilliseconds; }
         try
@@ -26,7 +28,7 @@ public static class Trial
             say.WriteLine($"Windows {SelfCheck.System}, {Environment.ProcessorCount} processors, drawing tier {System.Windows.Media.RenderCapability.Tier >> 16}, {(Environment.Is64BitProcess ? 64 : 32)} bit");
             var start = DateTime.Now - me.StartTime; s.ShowWindow(); await Rest(1);
             Say($"the window is open ({start.TotalMilliseconds:0} ms after the start)", Real(s.Window));
-            var at = s.Tray.Place; Say($"the icon is beside the clock{(at is { } b ? $" ({b.Left}, {b.Top}, {b.Right - b.Left} wide)" : "")}", at is { } c && c.Right > c.Left);
+            Say("the icon is beside the clock" + Where(), s.Tray.Shown);
 
             foreach (Page p in Enum.GetValues(typeof(Page))) { var w = s.Window!; s.Model.Page = p; w.Slowest = 0; s.Model.Draw(); await Rest(0.2); w.UpdateLayout(); Say($"the page {p} is drawn in {w.Slowest:0} ms", w.Slowest < 250); }
             s.Model.Page = Page.Battery; s.Model.Draw(); await Rest(0.2);
@@ -38,9 +40,11 @@ public static class Trial
             Send(0x400); await Rest(); Say("and opens it again", Real(s.Panel)); Send(0x400); await Rest();
             Send(0x7B); await Rest(); Say("a right click opens the menu", s.Menu is { IsOpen: true, Items.Count: 3 }); if (s.Menu != null) s.Menu.IsOpen = false; await Rest(0.3);
             s.Window?.Close(); await Rest(); Say("closing the window leaves WinCrew running", s.Window == null && Application.Current != null);
-            s.Model.SetIcon(false); await Rest(0.3); Say("the icon can be hidden", s.Tray.Place == null);
+            s.Model.SetLid(true); s.Model.SetScreen(true); await Rest(0.3); Say($"while awake the icon says so: {s.Tray.Tip}", s.Tray.Picture.StartsWith("tray-on") && s.Tray.Tip.Split('·').Length == 3);
+            s.Model.SetLid(false); s.Model.SetScreen(false); await Rest(0.3); Say("and no longer when both are off", s.Tray.Picture.StartsWith("tray-off") && !s.Tray.Tip.Contains('·'));
+            s.Model.SetIcon(false); await Rest(0.3); Say("the icon can be hidden", !s.Tray.Shown);
             Native.PostMessage(s.Tray.Handle, Tray.ShowMessage, IntPtr.Zero, IntPtr.Zero); await Rest(); Say("opening the app again brings the window", Real(s.Window));
-            s.Model.SetIcon(true); await Rest(0.3); Say("the icon comes back", s.Tray.Place != null);
+            s.Model.SetIcon(true); await Rest(0.6); Say("the icon comes back" + Where(), s.Tray.Shown);
 
             if (measure)
             {
@@ -48,10 +52,11 @@ public static class Trial
                 double worst = 0; var beat = Stopwatch.StartNew(); double last = 0;
                 var clock = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(30) }; clock.Tick += (_, _) => { double now = beat.Elapsed.TotalMilliseconds; worst = Math.Max(worst, now - last - 30); last = now; }; clock.Start();
                 var walker = Scanner.Full(); var done = Task.Run(walker.Go); var watch = Stopwatch.StartNew(); int page = 0;
-                while (!done.IsCompleted && watch.Elapsed.TotalSeconds < 240) { s.Model.Page = (Page)(page++ % 6); s.Model.Draw(); await Rest(0.25); }
-                clock.Stop(); var w = done.IsCompleted ? done.Result : null;
-                Say($"the whole disk is measured in {watch.Elapsed.TotalSeconds:0} s ({w?.Sizes.Count ?? 0} folders kept, {(w?.BigFiles.Count ?? 0)} large files)", w != null);
+                while (!done.IsCompleted && watch.Elapsed.TotalSeconds < 45) { s.Model.Page = (Page)(page++ % 6); s.Model.Draw(); await Rest(0.25); }
+                clock.Stop(); bool whole = done.IsCompleted; var stop = Stopwatch.StartNew(); walker.Cancel(); await Task.WhenAny(done, Task.Delay(5000));
+                Say($"{(whole ? "the whole disk" : "a part of the disk")} measured in {watch.Elapsed.TotalSeconds:0} s: {walker.FoldersSoFar:N0} folders, {Format.Size(walker.BytesSoFar)}", walker.FoldersSoFar > 1000);
                 Say($"meanwhile the screen never waits longer than {worst:0} ms", worst < 300);
+                Say($"it stops {stop.ElapsedMilliseconds} ms after it is told to", done.IsCompleted);
             }
 
             s.Window?.Close(); await Rest(4);

@@ -28,6 +28,8 @@ public static class Entry
         try { if (CommandLine.Go(args) is { } code) return code; }
         catch (Exception x) { Model.Log(x); Console.Error.WriteLine(x); return 1; }
         Native.SetCurrentProcessExplicitAppUserModelID(Shared.Name);
+        // Windows turns the code of a program into that of the processor at every start; from the second start on it knows what will be needed
+        try { System.IO.Directory.CreateDirectory(Paths.Support); System.Runtime.ProfileOptimization.SetProfileRoot(Paths.Support); System.Runtime.ProfileOptimization.StartProfile("start.profile"); } catch (Exception) { }
 
         int film = Array.IndexOf(args, "--film");
         if (film >= 0) { Film.Run(System.IO.Path.GetFullPath(args[film + 1]), args.Contains("--dark"), !args.Contains("--korean")); return 0; }

@@ -58,10 +58,34 @@ import SwiftUI
         let seen = NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { n in MainActor.assumeIsolated { menu = n.object as? NSMenu; menu?.perform(#selector(NSMenu.cancelTracking), with: nil, afterDelay: 0.3, inModes: [.eventTracking]) } }
         click(true); await rest(1.5); say("a right click opens the menu", menu?.items.count == 3); NotificationCenter.default.removeObserver(seen)
         window?.close(); await rest(0.5); say("closing the window leaves MacCrew running", window?.isVisible == false && NSApp.activationPolicy() == .accessory)
+        let narrow = item?.button?.window?.frame.width ?? 0
+        model.setLid(true); model.setScreen(true); await rest(0.5); say("while awake, two small marks stand beside the free space (\(Int(narrow)) → \(Int(item?.button?.window?.frame.width ?? 0)) wide)", (item?.button?.window?.frame.width ?? 0) > narrow + 20)
+        if let i = CommandLine.arguments.firstIndex(of: "--shots"), i + 1 < CommandLine.arguments.count { shootIcon(CommandLine.arguments[i + 1]) }
+        model.setLid(false); model.setScreen(false); await rest(0.5); say("and go when both are off", (item?.button?.window?.frame.width ?? 0) == narrow)
         model.showIcon = false; await rest(0.5); say("the icon can be hidden", item == nil)
         _ = applicationShouldHandleReopen(NSApp, hasVisibleWindows: false); await rest(0.5); say("opening the app again brings the window", window?.isVisible == true)
         model.showIcon = true; await rest(0.5); say("the icon comes back", item?.button?.window != nil)
         exit(bad ? 1 : 0)
+    }
+
+    /// The button as it is in the menu bar, on a light and a dark one
+    private func shootIcon(_ folder: String) {
+        guard let b = item?.button else { return }
+        try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        for (name, look) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+            NSAppearance(named: look)?.performAsCurrentDrawingAppearance {
+                let size = b.bounds.size, k: CGFloat = 6
+                guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int((size.width + 12) * k), pixelsHigh: Int(size.height * k), bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return }
+                NSGraphicsContext.saveGraphicsState(); NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep); NSGraphicsContext.current?.cgContext.scaleBy(x: k, y: k)
+                let dark = look == .darkAqua; (dark ? NSColor(white: 0.12, alpha: 1) : NSColor(white: 0.95, alpha: 1)).setFill(); NSRect(x: 0, y: 0, width: size.width + 12, height: size.height).fill()
+                let ink: NSColor = dark ? .white : .black, face = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { r in UI.image("menu-on").draw(in: r); ink.set(); r.fill(using: .sourceAtop); return true }
+                face.draw(in: NSRect(x: 6, y: (size.height - 18) / 2, width: 18, height: 18))
+                let words = NSMutableAttributedString(attributedString: Self.title(" 38GB", lid: true, screen: true)); words.addAttribute(.foregroundColor, value: ink, range: NSRange(location: 0, length: words.length))
+                words.draw(at: NSPoint(x: 26, y: (size.height - words.size().height) / 2))
+                NSGraphicsContext.restoreGraphicsState()
+                try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: folder + "/menu-bar-\(name).png"))
+            }
+        }
     }
 
     /// Opening the app again is the way back when the icon is hidden, by the setting, by the notch or by macOS
@@ -88,8 +112,27 @@ import SwiftUI
         let image = UI.image(awake ? "menu-on" : "menu-off")
         image.size = NSSize(width: 18, height: 18); image.isTemplate = true
         item?.button?.image = image
-        item?.button?.title = model.demo ? " Demo" : model.showFree ? " " + sizeText(model.free).replacingOccurrences(of: "\\.\\dGB", with: "GB", options: .regularExpression) : ""
-        item?.button?.setAccessibilityLabel(t("MacCrew, \(sizeText(model.free)) 남음", "MacCrew, \(sizeText(model.free)) free"))
+        let free = model.demo ? " Demo" : model.showFree ? " " + sizeText(model.free).replacingOccurrences(of: "\\.\\dGB", with: "GB", options: .regularExpression) : ""
+        item?.button?.attributedTitle = Self.title(free, lid: model.power.sleepDisabled, screen: model.screenOn)
+        var label = t("MacCrew, \(sizeText(model.free)) 남음", "MacCrew, \(sizeText(model.free)) free")
+        if model.power.sleepDisabled { label += t(" · 덮개를 덮어도 켜짐", " · runs with the lid closed") }
+        if model.screenOn { label += t(" · 화면 켜 둠", " · screen stays on") }
+        item?.button?.setAccessibilityLabel(label); item?.button?.toolTip = label
+    }
+
+    /// The free space, and after it a small blue laptop and a small blue sun while the PC or the screen is kept awake: the pictures their switches have.
+    /// Nothing is there while both are off. Blue, because macOS itself marks camera and microphone with green and orange.
+    static func title(_ free: String, lid: Bool, screen: Bool) -> NSAttributedString {
+        let out = NSMutableAttributedString(string: free, attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)])
+        for name in (lid ? ["laptopcomputer"] : []) + (screen ? ["sun.max.fill"] : []) {
+            guard let symbol = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 10.5, weight: .semibold)) else { continue }
+            // Coloured while it is drawn, so that it follows a menu bar that turns light or dark with the wallpaper
+            let image = NSImage(size: symbol.size, flipped: false) { r in symbol.draw(in: r); NSColor(UI.accent).set(); r.fill(using: .sourceAtop); return true }
+            let a = NSTextAttachment(); a.image = image
+            a.bounds = NSRect(x: 0, y: (NSFont.systemFont(ofSize: 12).capHeight - symbol.size.height) / 2, width: symbol.size.width, height: symbol.size.height)
+            out.append(NSAttributedString(string: " ", attributes: [.font: NSFont.systemFont(ofSize: 12)])); out.append(NSAttributedString(attachment: a))
+        }
+        return out
     }
 
     @objc private func clicked() {

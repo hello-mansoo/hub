@@ -84,7 +84,14 @@ public sealed class Shell
         DrawIcon();
     }
 
-    void DrawIcon() => Tray.Show(Model.Prefs.ShowIcon, Model.LidOn || Model.ScreenOn, T($"WinCrew, {Format.Size(Model.Free)} 남음", $"WinCrew, {Format.Size(Model.Free)} free"));
+    /// <summary>A blue dot on the alpaca while the PC or the screen is kept awake; the words beside the mouse say which</summary>
+    void DrawIcon()
+    {
+        string label = T($"WinCrew, {Format.Size(Model.Free)} 남음", $"WinCrew, {Format.Size(Model.Free)} free");
+        if (Model.LidOn) label += Model.Power.HasLid ? T(" · 덮개를 덮어도 켜짐", " · runs with the lid closed") : T(" · 잠들지 않음", " · does not sleep");
+        if (Model.ScreenOn) label += T(" · 화면 켜 둠", " · screen stays on");
+        Tray.Show(Model.Prefs.ShowIcon, Model.LidOn || Model.ScreenOn, label);
+    }
 
     public void ShowWindow()
     {

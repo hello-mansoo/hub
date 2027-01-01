@@ -18,17 +18,6 @@ public static class CommandLine
         if (After("--guard") is { } pid) { LidAwake.Guard(int.Parse(pid)); return 0; }
         if (a.Contains("--restore")) { if (LidAwake.Orphaned) LidAwake.Restore(); return 0; }
         if (a.Contains("--scan") || a.Contains("--check") || a.Contains("--battery") || a.Contains("--starters")) Talk();
-        if (After("--pace") is { } counts)
-        {
-            Talk();
-            foreach (string n in counts.Split(','))
-            {
-                var w = Scanner.Full(gentle: n.EndsWith("g"), threads: int.Parse(n.TrimEnd('g'))); var clock = Stopwatch.StartNew(); double cpu = Process.GetCurrentProcess().TotalProcessorTime.TotalSeconds;
-                using (new System.Threading.Timer(_ => w.Cancel(), null, 15_000, -1)) w.Go();
-                var me = Process.GetCurrentProcess(); Console.WriteLine($"{n} threads: {w.FoldersSoFar:N0} folders, {Format.Size(w.BytesSoFar)} in {clock.Elapsed.TotalSeconds:0} s, processor {me.TotalProcessorTime.TotalSeconds - cpu:0.0} s");
-            }
-            return 0;
-        }
         if (a.Contains("--scan")) { Scan(a.Contains("--quick"), a.Contains("--places")); return 0; }
         if (a.Contains("--check"))
         {
@@ -60,7 +49,7 @@ public static class CommandLine
         var around = Surroundings.Here(); var walker = quick ? Scanner.Quick() : Scanner.Full(gentle: false); var watch = Stopwatch.StartNew();
         using var clock = new System.Threading.Timer(_ => Console.WriteLine($"… {Format.Size(walker.BytesSoFar)} after {watch.Elapsed.TotalSeconds:0} s"), null, 20_000, 20_000);
         var r = Scanner.Report(walker, around, null, quick);
-        Console.WriteLine($"{Format.Size(r.Used)} of {Format.Size(r.Total)} used · {Format.Size(r.Free)} free · {r.Seconds:0.0} s · {r.Denied} folders shut");
+        Console.WriteLine($"{Format.Size(r.Used)} of {Format.Size(r.Total)} used · {Format.Size(r.Free)} free · {r.Seconds:0.0} s · {walker.FoldersSoFar:N0} folders · {r.Denied} folders shut");
         foreach (var (tier, title) in new[] { (Tier.Safe, "May go"), (Tier.Review, "Look first"), (Tier.Keep, "Kept") })
         {
             var items = r.Of(tier); Console.WriteLine($"\n{title}  {Format.Size(items.Sum(i => i.Bytes))}");

@@ -21,6 +21,7 @@ public sealed class Tray : IDisposable
 
     readonly HwndSource window;
     IntPtr icon; string tip = ""; bool shown; string picture = "";
+    public bool Shown => shown; public string Tip => tip; public string Picture => picture;
     public IntPtr Handle => window.Handle;
 
     public Tray(bool watch)
