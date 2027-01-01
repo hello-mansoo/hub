@@ -62,10 +62,10 @@ import MacCrewCore
             // What goes on for ever is there the second time too; something that macOS had it finish is not. The second time counts.
             if cpu / took >= share, !once { print("    \(number(cpu, 0, 0)) ms of processor in \(number(took / 1000, 0, 0)) s. Once more:"); return await test(name, times, share: share, once: true, act) }
             if watch.pause > 0.25 { print("    the screen stood still for \(number(watch.pause * 1000, 0, 0)) ms, a thread beside it that does nothing for \(number(watch.machine * 1000, 0, 0)) ms. It was \(watch.place.isEmpty ? "not seen" : watch.place)") }
-            // When that thread stopped as well, the whole machine did: GitHub's Macs are parts of a busy one. And macOS sometimes waits for its own window server.
-            // Neither is this app. Then the same is done once more, and that counts.
+            // When that thread stopped as well, the whole machine did: GitHub's Macs are parts of a busy one. And a window waits for the window server.
+            // Neither is work of this app. Then the same is done once more, and that counts.
             let machine = watch.machine > watch.pause / 2
-            if watch.pause > most, machine || watch.elsewhere, !once { print(machine ? "    The machine itself stood still. Once more:" : "    macOS waited for its window server, and nothing of MacCrew was in it. Once more:"); return await test(name, times, share: share, once: true, act) }
+            if watch.pause > most, machine || watch.elsewhere, !once { print(machine ? "    The machine itself stood still. Once more:" : "    It waited for an answer of the window server of macOS. Once more:"); return await test(name, times, share: share, once: true, act) }
             say("\(name.padding(toLength: 46, withPad: " ", startingAt: 0)) ×\("\(times)".padding(toLength: 5, withPad: " ", startingAt: 0)) each \(number(took / n)) ms, processor \(number(cpu / n)) ms | longest pause of the screen \(number(watch.pause * 1000, 4, 0)) ms, of the disk for others \(number(watch.disk * 1000, 4, 0)) ms | disk \((b.disk - a.disk) >> 20) MB", watch.pause < most && cpu / took < share)
         }
         print("macOS \(SelfCheck.system), \(ProcessInfo.processInfo.activeProcessorCount) processors, \(ProcessInfo.processInfo.physicalMemory >> 30) GB of memory")
@@ -187,11 +187,9 @@ final class Standstill: @unchecked Sendable {
             var d = Dl_info(); guard let a = UnsafeRawPointer(bitPattern: frames[i]), dladdr(a, &d) != 0 else { return nil }
             return (d.dli_fname.map { String(cString: $0).split(separator: "/").last.map(String.init) ?? "" } ?? "") + " " + (d.dli_sname.map { String(cString: $0) } ?? "?")
         }
-        // Waiting for the window server, in a turn of the screen that macOS began by itself
-        if let end = names.firstIndex(where: { $0.hasSuffix("-[NSApplication run]") }), info.run_state != TH_STATE_RUNNING {
-            let turn = names[..<end], own = (Bundle.main.executableURL?.lastPathComponent ?? "MacCrew") + " "
-            elsewhere = turn.first { !$0.hasPrefix("libsystem_") }?.hasPrefix("SkyLight ") == true && !turn.contains { $0.hasPrefix(own) }
-        }
+        // Every window is opened, moved and closed by asking the window server (SkyLight, QuartzCore). A real Mac answers in milliseconds: an M1 needed 30 at most
+        // for 200 windows. GitHub's Macs have no graphics hardware, and there an answer sometimes takes most of a second.
+        elsewhere = info.run_state != TH_STATE_RUNNING && names.first?.hasSuffix(" mach_msg2_trap") == true && names.first { !$0.hasPrefix("libsystem_") }.map { $0.hasPrefix("SkyLight ") || $0.hasPrefix("QuartzCore ") } == true
         return (info.run_state == TH_STATE_RUNNING ? "working" : "waiting") + " in\n" + names.prefix(14).map { "      " + $0.prefix(110) }.joined(separator: "\n")
         #else
         return ""
