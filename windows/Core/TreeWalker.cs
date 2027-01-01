@@ -24,29 +24,28 @@ public sealed class BigFile { public string Path = ""; public long Bytes; public
 /// <summary>Holds the walk back on a disk that falls behind.
 ///
 /// Giving way by priority is not enough: a slow disk works through its queue in order, and every other program waits behind our questions.
-/// So a slow answer is followed by a break, and after a real pause of the disk the walk asks less often, then slowly more often again.
-/// A quick disk never notices any of this. macOS does the same by itself for work at a low priority, so the Mac app has nothing like it.</summary>
+/// So after a pause of the disk the walk asks less often, then slowly more often again. A quick disk never notices any of this.
+/// Measured over whole disks: a quarter of the long waits for other programs on a slow one, for half as much time again or twice the time.
+/// Longer rests do not spare the others more, they only take longer. macOS does the same by itself for work at a low priority.</summary>
 public sealed class Pace
 {
     readonly double most; readonly object door = new(); double gap, last = -1000;
     /// <param name="most">The longest break between two folders (ms)</param>
-    public Pace(double most = 20) { this.most = most; }
+    public Pace(double most = 8) { this.most = most; }
 
     /// <summary>How long to rest (ms) after a folder that took so long</summary>
     /// <param name="now">A clock in ms</param>
-    /// <param name="first">One thread rests less, so that the walk goes on</param>
-    /// <param name="debt">Short breaks of this thread, kept until they are worth a rest</param>
-    public int Rest(double took, double now, bool first, ref double debt)
+    /// <param name="debt">The breaks of this thread, kept until they are worth a rest</param>
+    public int Rest(double took, double now, ref double debt)
     {
         lock (door)
         {
-            if (took <= 50) gap = gap < 0.3 ? 0 : gap * 0.9995;
+            if (took <= 50) gap = gap < 0.3 ? 0 : gap * 0.999;
             else if (now - last > 300) { gap = Math.Min(most, Math.Max(2, gap * 2)); last = now; }
             debt += gap;
         }
-        double rest = took > 4 ? Math.Min(1500, took * (first ? 1 : 8)) : 0;
-        if (debt >= 16) { rest += debt; debt = 0; }
-        return (int)rest;
+        if (debt < 16) return 0;
+        int rest = (int)debt; debt = 0; return rest;
     }
 }
 
@@ -90,15 +89,15 @@ public sealed unsafe class TreeWalker
 
     readonly Root[] roots; readonly HashSet<string> interest, skip; readonly long big; readonly int threads; readonly bool gentle;
     readonly object door = new(); readonly Stack<Node> queue = new(); readonly HashSet<long> linked = new(); readonly Result result = new();
-    int open, waiting, started; long walked, seen; volatile bool stopped;
-    readonly Pace pace; readonly Stopwatch clock = Stopwatch.StartNew(); [ThreadStatic] static double debt; [ThreadStatic] static bool first;
+    int open, waiting; long walked, seen; volatile bool stopped;
+    readonly Pace pace; readonly Stopwatch clock = Stopwatch.StartNew(); [ThreadStatic] static double debt;
 
     public TreeWalker(IEnumerable<Root> roots, IEnumerable<string>? interest = null, IEnumerable<string>? skip = null, long bigFileBytes = 300_000_000, int threads = 0, bool gentle = true)
     {
         this.roots = roots.ToArray(); this.gentle = gentle; big = bigFileBytes;
         this.interest = new(interest ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase); this.skip = new(skip ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
         this.threads = threads > 0 ? threads : Volume.Turning ? 1 : Math.Min(4, Math.Max(1, Environment.ProcessorCount / 2));
-        pace = new Pace(this.threads == 1 ? 5 : 20);
+        pace = new Pace(this.threads == 1 ? 4 : 8);
     }
 
     public long BytesSoFar => Interlocked.Read(ref walked);
@@ -120,7 +119,7 @@ public sealed unsafe class TreeWalker
 
     void Work()
     {
-        Native.GiveWay(gentle); first = Interlocked.Increment(ref started) == 1; debt = 0;
+        Native.GiveWay(gentle); debt = 0;
         const int size = 128 * 1024;
         byte* buffer = (byte*)Marshal.AllocHGlobal(size);
         try
@@ -223,7 +222,7 @@ public sealed unsafe class TreeWalker
     {
         double from = clock.Elapsed.TotalMilliseconds;
         var sum = Look(path, links, buffer, size, local, out folders);
-        double now = clock.Elapsed.TotalMilliseconds; int rest = gentle ? pace.Rest(now - from, now, first, ref debt) : 0;
+        double now = clock.Elapsed.TotalMilliseconds; int rest = gentle ? pace.Rest(now - from, now, ref debt) : 0;
         if (rest > 0 && !stopped) Thread.Sleep(rest);
         return sum;
     }

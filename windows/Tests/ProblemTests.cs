@@ -65,12 +65,12 @@ public class ProblemTests
     [Fact] public void ADiskThatFallsBehindGetsBreaks()
     {
         var p = new Pace(); double debt = 0, now = 0;
-        int Folder(double took, bool first = true) { now += took; return p.Rest(took, now, first, ref debt); }
+        int Folder(double took) { now += took; return p.Rest(took, now, ref debt); }
         Assert.All(Enumerable.Range(0, 10_000), _ => Assert.Equal(0, Folder(0.2)));  // a quick disk never waits
-        Assert.Equal(10, Folder(10)); Assert.Equal(80, Folder(10, false)); Assert.Equal(1500, Folder(900, false));
+        Assert.Equal(0, Folder(40));  // a big folder is no pause
         for (int i = 0; i < 20; i++) { now += 400; Folder(60); }
-        Assert.InRange(Enumerable.Range(0, 100).Sum(_ => Folder(0.2)), 1800, 2100);  // at most 20 ms for each folder, however often it falls behind
-        Assert.All(Enumerable.Range(0, 10_000).Select(_ => Folder(0.2)).ToList().Skip(9000), r => Assert.Equal(0, r));  // and it ends again
+        Assert.InRange(Enumerable.Range(0, 100).Sum(_ => Folder(0.2)), 700, 820);  // at most 8 ms for each folder, however often it falls behind
+        Assert.All(Enumerable.Range(0, 10_000).Select(_ => Folder(0.2)).ToList().Skip(5000), r => Assert.Equal(0, r));  // and it ends again
     }
 
     /// <summary>A copy that ran wild: folders in folders, far deeper than WinCrew goes down</summary>
