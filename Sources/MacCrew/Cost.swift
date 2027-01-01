@@ -24,9 +24,9 @@ import MacCrewCore
 
     /// How long the screen stood still, and how long another program waits for one small piece of the disk
     private final class Watch: @unchecked Sendable {
-        var pause = 0.0, disk = 0.0, run = true, quiet = false, last = Date()
+        var pause = 0.0, disk = 0.0, run = true, quiet = false, last = Date(), doing = "", during = "", where_ = ""
         init(_ folder: String) {
-            let t = Timer(timeInterval: 0.03, repeats: true) { [self] t in if quiet { return }; let n = Date(); pause = max(pause, n.timeIntervalSince(last) - 0.03); last = n; if !run { t.invalidate() } }
+            let t = Timer(timeInterval: 0.03, repeats: true) { [self] t in if quiet { return }; let n = Date(); let p = n.timeIntervalSince(last) - 0.03; if p > pause { pause = p; during = doing }; last = n; if !run { t.invalidate() } }
             RunLoop.main.add(t, forMode: .common)
             let path = folder + "/needle"
             Thread.detachNewThread { [self] in
@@ -34,11 +34,17 @@ import MacCrewCore
                 let f = open(path, O_RDWR | O_CREAT | O_TRUNC, 0o600); _ = fcntl(f, F_NOCACHE, 1); _ = fcntl(f, F_RDAHEAD, 0)
                 for i in 0..<pieces { pwrite(f, b, size, off_t(i * size)) }
                 _ = fcntl(f, F_FULLFSYNC)
-                while run { if quiet { usleep(200_000); continue }; let s = Date(); pread(f, b, size, off_t(Int.random(in: 0..<pieces) * size)); disk = max(disk, Date().timeIntervalSince(s)); usleep(30_000) }
+                while run { if quiet { usleep(200_000); continue }; let s = Date(); pread(f, b, size, off_t(Int.random(in: 0..<pieces) * size)); disk = max(disk, Date().timeIntervalSince(s)); look(); usleep(30_000) }
                 close(f); unlink(path)
             }
         }
-        func again() { pause = 0; disk = 0; last = Date() }
+        /// Once, when the screen stands still for most of a second: what the main thread does just then
+        private func look() {
+            guard where_.isEmpty, Date().timeIntervalSince(last) > 0.7 else { return }
+            where_ = "-"; let all = Shell.run("/usr/bin/sample", ["\(getpid())", "1", "-mayDie"], timeout: 20).out
+            where_ = all.components(separatedBy: "\n").drop { !$0.contains("main-thread") }.prefix(140).map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: "\n")
+        }
+        func again() { during = ""; pause = 0; disk = 0; last = Date() }
     }
 
     static func run(_ app: AppDelegate) async {
@@ -52,7 +58,8 @@ import MacCrewCore
         func number(_ x: Double, _ n: Int = 7, _ d: Int = 1) -> String { let s = String(format: "%.\(d)f", x); return String(repeating: " ", count: max(0, n - s.count)) + s }
         func test(_ name: String, _ times: Int, share: Double = .infinity, _ act: (Int) async -> Void) async {
             await rest(0.05); watch.again(); let a = now(), start = Date()
-            for i in 0..<times { await act(i) }
+            // Without a breath now and then, a thousand small things would look like one long pause
+            for i in 0..<times { await act(i); if i % 5 == 4 { await rest(0.001) } }
             await rest(0.03); let took = Date().timeIntervalSince(start) * 1000, b = now(), cpu = (b.cpu - a.cpu) * 1000, n = Double(times)
             say("\(name.padding(toLength: 46, withPad: " ", startingAt: 0)) ×\("\(times)".padding(toLength: 5, withPad: " ", startingAt: 0)) each \(number(took / n)) ms, processor \(number(cpu / n)) ms | longest pause of the screen \(number(watch.pause * 1000, 4, 0)) ms, of the disk for others \(number(watch.disk * 1000, 4, 0)) ms | disk \((b.disk - a.disk) >> 20) MB", watch.pause < most && cpu / took < share)
         }
@@ -68,7 +75,8 @@ import MacCrewCore
             await test("the panel: open, close", n(50)) { _ in app.clicked(); await rest(0.1); app.popover.performClose(nil); await rest(0.5) }
             await test("the window: open, close", n(30)) { _ in app.showWindow(); await rest(0.1); app.window?.close(); await rest(0.05) }
             app.showWindow(); await rest(2.5)
-            await test("the window: from page to page", n(300)) { i in m.page = Model.Page.allCases[i % Model.Page.allCases.count]; await rest(0.02) }
+            await test("the window: from page to page", n(300)) { i in let p = Model.Page.allCases[i % Model.Page.allCases.count]; watch.doing = p.rawValue; m.page = p; await rest(0.02) }
+            print("    longest on the page \(watch.during)"); watch.doing = ""
             await test("what starts by itself", n(50)) { _ in await Task.detached { _ = Jobs.withState(Jobs.read()); _ = AppWatch.barApps() }.value }
             await test("which programs use the battery (looks twice)", n(50)) { _ in await Task.detached { let u = Programs.use(over: 0.1); _ = Banks.read(u.all) }.value }
             await test("is there a new version", n(50)) { _ in _ = try? await Updates.latest() }
@@ -85,7 +93,10 @@ import MacCrewCore
                 await t.value; stop.cancel()
             }
             print("    \(sizeText(w.bytesSoFar)) measured")
-            app.window?.close(); await rest(3.5)
+            app.window?.close()
+            // The measuring that MacCrew began by itself when its window opened
+            m.stopMeasuring(); while m.progress != nil { await rest(0.2) }
+            await rest(3.5)
         }
         // Once in small, so that everything is loaded; what comes on top of that in the long run is what piles up
         print("-- once, to have everything loaded"); await all(false); await rest(2); let first = now()
@@ -94,6 +105,7 @@ import MacCrewCore
         say("memory \(first.memory >> 20) → \(then.memory >> 20) MB", then.memory - first.memory < 40 << 20)
         say("open files \(first.files) → \(then.files), threads \(first.threads) → \(then.threads), windows \(first.windows) → \(then.windows)", then.files - first.files < 20 && then.threads - first.threads < 15 && then.windows - first.windows < 4)
         say("files of its own on the disk \(first.kept >> 10) → \(then.kept >> 10) KB", then.kept < 5 << 20)
+        if watch.where_.count > 1 { print("-- where the screen stood still first"); print(watch.where_) }
         watch.run = false; await rest(0.3); try? fm.removeItem(atPath: place)
         exit(bad ? 1 : 0)
     }

@@ -194,6 +194,8 @@ struct BarApp: Identifiable, Equatable {
         }
     }
 
+    func stopMeasuring() { walker?.cancel() }
+
     private func take(_ r: DiskReport) {
         // What a person unticked stays unticked; something new follows its rule
         let known = Set(report?.items.map(\.id) ?? [])
