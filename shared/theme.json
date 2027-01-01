@@ -1,0 +1,21 @@
+{
+  "//": "Colours of both apps: [light, dark]. Run scripts/shared.py after a change.",
+  "bg": ["f6f8fb", "0f1217"],
+  "surface": ["ffffff", "161a21"],
+  "soft": ["f1f5f9", "1e242d"],
+  "text": ["111827", "e8ecf2"],
+  "muted": ["5f6b7a", "9ba7b6"],
+  "border": ["dbe3ee", "2a323d"],
+  "borderStrong": ["b8c6d8", "465263"],
+  "dots": ["d5dfec", "262e39"],
+  "accent": ["3182f6", "5b9dff"],
+  "accentSoft": ["e9f0ff", "1b2b47"],
+  "accentText": ["1d5fd1", "8dbbff"],
+  "onAccent": ["ffffff", "0f1217"],
+  "red": ["c81e3a", "ff8c9c"],
+  "orange": ["b45309", "f5ab62"],
+  "green": ["0f766e", "5fcfbf"],
+  "thumb": ["ffffff", "e8ecf2"],
+  "tintOrange": ["fff1e3", "33241a"],
+  "tintGreen": ["e7f7ef", "16302a"]
+}

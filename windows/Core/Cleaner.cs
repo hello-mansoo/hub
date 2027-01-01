@@ -1,0 +1,170 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace Crew;
+
+public sealed class CleanResult
+{
+    public string Id { get; set; } = "";
+    public Words Title { get; set; } = new();
+    public bool Ok { get; set; }
+    public Words Message { get; set; } = new();
+}
+
+public sealed class CleanSummary
+{
+    public DateTime At { get; set; }
+    public List<CleanResult> Results { get; set; } = new();
+    public long FreeBefore { get; set; }
+    public long FreeAfter { get; set; }
+    /// <summary>What the disk really gained. Other programs write at the same time, so it can differ from the sum of the items.</summary>
+    public long Gained => FreeAfter - FreeBefore;
+}
+
+public sealed class Cleaner
+{
+    readonly DeleteRules rules; readonly Func<HashSet<string>> running; readonly Func<string, bool> recycle; readonly string? log; readonly Surroundings around;
+
+    /// <param name="running">Program files running now</param>
+    public Cleaner(DeleteRules? rules = null, Func<HashSet<string>>? running = null, Func<string, bool>? recycle = null, string? log = null, Surroundings? around = null)
+    {
+        this.rules = rules ?? new DeleteRules(); this.running = running ?? Programs.RunningFiles; this.recycle = recycle ?? Native.Recycle; this.log = log;
+        this.around = around ?? new Surroundings { Home = this.rules.Home };
+    }
+
+    public CleanSummary Clean(IEnumerable<DiskItem> items, Action<DiskItem>? progress = null)
+    {
+        var s = new CleanSummary { At = DateTime.UtcNow, FreeBefore = Volume.Now().Free };
+        foreach (var i in items)
+        {
+            progress?.Invoke(i);
+            var (ok, message) = Clean(i);
+            s.Results.Add(new CleanResult { Id = i.Id, Title = i.Title, Ok = ok, Message = message });
+        }
+        s.FreeAfter = Volume.Now().Free;
+        if (log != null) try { File.AppendAllText(log, Json.Text(s) + "\n"); } catch (Exception) { }
+        return s;
+    }
+
+    (bool, Words) Clean(DiskItem item)
+    {
+        // Asked again here: a program may have been opened since the list was made
+        if (running().Overlaps(item.CloseFirst)) return (false, new Words("앱이 켜져 있어 그대로 두었습니다", "The app is open, so nothing was touched"));
+        switch (item.Act)
+        {
+            case Act.DockerBuildCache or Act.DockerDanglingImages:
+                if (Docker.Path is not { } docker) return (false, new Words("Docker를 찾지 못했습니다", "Docker was not found"));
+                bool done = Run.Program(docker, item.Act == Act.DockerBuildCache ? new[] { "builder", "prune", "-f" } : new[] { "image", "prune", "-f" }, 180).Ok;
+                return (done, done ? new Words("비웠습니다", "Cleared") : new Words("Docker가 응답하지 않았습니다", "Docker did not answer"));
+            case Act.EmptyBin:
+                bool empty = Native.EmptyRecycleBin(Path.GetPathRoot(rules.Home));
+                return (empty, empty ? new Words("비웠습니다", "Cleared") : new Words("일부 파일을 지우지 못했습니다", "Some files could not be deleted"));
+            case Act.Remove:
+                if (item.Tier != Tier.Safe) return (false, new Words("지워도 되는 항목이 아닙니다", "Not on the list of things that may go"));
+                var failed = new List<Words>();
+                foreach (string path in item.Paths)
+                {
+                    if (rules.Refusal(path) is { } why) failed.Add(why);
+                    // Somebody has come back to the project since the list was made
+                    else if (TreeWalker.GeneratedNames.Contains(Paths.Name(path)) && Directory.Exists(path) && !Catalog.IdleProject(path, around)) failed.Add(InUse);
+                    else if (Paths.Same(Paths.Up(path), rules.Home + @"\AppData\Local\Temp") && Directory.Exists(path) && !Catalog.StaleTemp(path, around)) failed.Add(InUse);
+                    else if (Remover.Remove(path) is { } left) failed.Add(left);
+                }
+                if (failed.Count == 0) return (true, new Words("지웠습니다", "Deleted"));
+                if (failed.Count == item.Paths.Count) return (false, failed[0]);
+                return (true, new Words($"{failed.Count}곳은 남았습니다: {failed[0].Ko}", $"{failed.Count} left: {failed[0].En}"));
+            case Act.Recycle:
+                int stayed = item.Paths.Count(p => around.InUse(p) || rules.BinRefusal(p) != null || !recycle(p));
+                return stayed == 0 ? (true, new Words("휴지통으로 옮겼습니다", "Moved to the Recycle Bin")) : (false, new Words($"{stayed}개를 옮기지 못했습니다", $"{stayed} could not be moved"));
+            default:
+                return (false, new Words("지우는 항목이 아닙니다", "Nothing to delete here"));
+        }
+    }
+    public static readonly Words InUse = new("쓰는 중이라 그대로 두었습니다", "In use, so nothing was touched");
+}
+
+/// <summary>Deletes a folder that DeleteRules allowed. First it gets another name: Windows refuses that while any program has anything inside open,
+/// so a folder in use stays whole instead of losing half of its files.</summary>
+public static unsafe class Remover
+{
+    const string Mark = ".wincrew-removing";
+
+    /// <summary>null when everything is gone, otherwise what happened</summary>
+    public static Words? Remove(string path)
+    {
+        uint about = Native.GetFileAttributes(Paths.Long(path));
+        if (about == Native.NoFile) return null;
+        string aside = path + Mark;
+        if (!Native.MoveFileEx(Paths.Long(path), Paths.Long(aside), 0))
+        {
+            int error = Marshal.GetLastWin32Error();
+            return error == 2 || error == 3 ? null : Cleaner.InUse;
+        }
+        if (Delete(aside, about)) return null;
+        // What could not go gets its name back, so that the next look at the disk finds it again
+        Native.MoveFileEx(Paths.Long(aside), Paths.Long(path), 0);
+        return new Words("일부 파일을 지우지 못했습니다", "Some files could not be deleted");
+    }
+
+    static bool Delete(string path, uint about)
+    {
+        string p = Paths.Long(path);
+        if ((about & Native.IsReadOnly) != 0) Native.SetFileAttributes(p, about & ~Native.IsReadOnly);
+        if ((about & Native.IsFolder) == 0) return Native.DeleteFile(p) || Marshal.GetLastWin32Error() == 2;
+        bool all = true;
+        // Of a link only the link goes, never what it leads to (pnpm fills node_modules with them)
+        if ((about & Native.IsLink) == 0)
+            foreach (var (name, a) in List(path)) all &= Delete(path + @"\" + name, a);
+        return (Native.RemoveDirectory(p) || Marshal.GetLastWin32Error() == 2) && all;
+    }
+
+    static List<(string, uint)> List(string path)
+    {
+        var all = new List<(string, uint)>();
+        using var h = Native.OpenFolder(path);
+        if (h.IsInvalid) return all;
+        const int size = 64 * 1024;
+        byte* buffer = (byte*)Marshal.AllocHGlobal(size);
+        try
+        {
+            while (Native.GetFileInformationByHandleEx(h, 10, buffer, size))
+                for (byte* e = buffer; ; e += *(uint*)e)
+                {
+                    string name = new((char*)(e + 104), 0, *(int*)(e + 60) / 2);
+                    if (name != "." && name != "..") all.Add((name, *(uint*)(e + 56)));
+                    if (*(uint*)e == 0) break;
+                }
+        }
+        finally { Marshal.FreeHGlobal((IntPtr)buffer); }
+        return all;
+    }
+}
+
+public static class Docker
+{
+    public static string? Path => new[] { Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles) + @"\Docker\Docker\resources\bin\docker.exe" }.FirstOrDefault(File.Exists);
+
+    /// <summary>What "docker system df" says may go: build cache and unnamed images. null when Docker is off.</summary>
+    public static (long Build, long Dangling)? Reclaimable()
+    {
+        if (Path is not { } docker) return null;
+        var r = Run.Program(docker, new[] { "system", "df", "--format", "{{.Type}}\t{{.Reclaimable}}" }, 12);
+        if (!r.Ok) return null;
+        long build = Lines(r.Out).Select(l => l.Split('\t')).Where(c => c.Length == 2 && c[0] == "Build Cache").Sum(c => Parse(c[1]));
+        return (build, Lines(Run.Program(docker, new[] { "images", "-f", "dangling=true", "--format", "{{.Size}}" }, 12).Out).Sum(Parse));
+    }
+    static IEnumerable<string> Lines(string s) => s.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+
+    /// <summary>"1.24GB (30%)" → bytes</summary>
+    public static long Parse(string text)
+    {
+        string t = text.Split(' ')[0];
+        foreach (var (unit, by) in new[] { ("TB", 1e12), ("GB", 1e9), ("MB", 1e6), ("kB", 1e3), ("B", 1.0) })
+            if (t.EndsWith(unit)) return double.TryParse(t.Substring(0, t.Length - unit.Length), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double n) ? (long)(n * by) : 0;
+        return 0;
+    }
+}

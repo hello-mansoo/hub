@@ -1,0 +1,240 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+using Microsoft.Win32.SafeHandles;
+
+namespace Crew;
+
+/// <summary>Every call into Windows, in one place. All of them are documented by Microsoft, but for the two marked "undocumented".</summary>
+public static unsafe class Native
+{
+    // ------------------------------------------------------------ files
+
+    [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)] public static extern SafeFileHandle CreateFile(string name, uint access, uint share, IntPtr security, uint how, uint flags, IntPtr template);
+    [DllImport("kernel32", SetLastError = true)] public static extern bool GetFileInformationByHandleEx(SafeFileHandle h, int kind, byte* buffer, int size);
+    [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)] static extern uint GetFinalPathNameByHandle(SafeFileHandle h, StringBuilder path, uint size, uint flags);
+    [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)] public static extern uint GetFileAttributes(string path);
+    [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)] public static extern bool SetFileAttributes(string path, uint a);
+    [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)] public static extern bool DeleteFile(string path);
+    [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)] public static extern bool RemoveDirectory(string path);
+    [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)] public static extern bool MoveFileEx(string from, string to, uint flags);
+    [DllImport("kernel32", SetLastError = true)] static extern bool DeviceIoControl(SafeFileHandle h, uint code, uint* input, int inSize, uint* output, int outSize, out int got, IntPtr overlapped);
+
+    public const uint ShareAll = 7, OpenExisting = 3, Backup = 0x02000000, OpenLink = 0x00200000, ListFolder = 1, Delete = 0x10000, ReadAttributes = 0x80;
+    public const uint NoFile = 0xFFFFFFFF, IsFolder = 0x10, IsLink = 0x400, IsReadOnly = 1, RecallOnOpen = 0x40000;
+
+    public static SafeFileHandle OpenFolder(string path, uint access = ListFolder, uint flags = 0) => CreateFile(Paths.Long(path), access, ShareAll, IntPtr.Zero, OpenExisting, Backup | flags, IntPtr.Zero);
+
+    /// <summary>Where a path really leads, every link and short name on the way resolved. null when it cannot be opened.</summary>
+    public static string? RealPath(string path)
+    {
+        using var h = OpenFolder(path, ReadAttributes);
+        if (h.IsInvalid) return null;
+        var s = new StringBuilder(33000);
+        uint n = GetFinalPathNameByHandle(h, s, (uint)s.Capacity, 0);
+        if (n == 0 || n >= s.Capacity) return null;
+        string p = s.ToString();
+        return p.StartsWith(@"\\?\") ? p.Substring(4) : p;
+    }
+
+    /// <summary>Somebody's current folder is this one: Windows then refuses the right to delete it. Only asks, changes nothing.</summary>
+    public static bool Held(string folder)
+    {
+        using var h = OpenFolder(folder, Delete, OpenLink);
+        return h.IsInvalid && Marshal.GetLastWin32Error() == 32;  // ERROR_SHARING_VIOLATION
+    }
+
+    public static bool SeekPenalty(string drive)
+    {
+        using var h = CreateFile(@"\\.\" + drive, 0, ShareAll, IntPtr.Zero, OpenExisting, 0, IntPtr.Zero);
+        if (h.IsInvalid) return false;
+        uint* ask = stackalloc uint[3]; ask[0] = 7; ask[1] = 0; ask[2] = 0;  // StorageDeviceSeekPenaltyProperty
+        uint* answer = stackalloc uint[3];
+        return DeviceIoControl(h, 0x2D1400, ask, 12, answer, 12, out int got, IntPtr.Zero) && got >= 9 && (answer[2] & 0xFF) != 0;
+    }
+
+    // ------------------------------------------------------------ the Recycle Bin and the folders of a person
+
+    [StructLayout(LayoutKind.Sequential)] struct BinInfo { public int Size; public long Bytes, Count; }
+    [DllImport("shell32", CharSet = CharSet.Unicode)] static extern int SHQueryRecycleBin(string root, ref BinInfo info);
+    [DllImport("shell32", CharSet = CharSet.Unicode)] static extern int SHEmptyRecycleBin(IntPtr window, string root, uint flags);
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct FileOperation { public IntPtr Window; public uint What; [MarshalAs(UnmanagedType.LPWStr)] public string From; [MarshalAs(UnmanagedType.LPWStr)] public string? To; public ushort Flags; public int Aborted; public IntPtr Names; [MarshalAs(UnmanagedType.LPWStr)] public string? Title; }
+    [StructLayout(LayoutKind.Sequential, Pack = 1, CharSet = CharSet.Unicode)] struct FileOperation32 { public IntPtr Window; public uint What; [MarshalAs(UnmanagedType.LPWStr)] public string From; [MarshalAs(UnmanagedType.LPWStr)] public string? To; public ushort Flags; public int Aborted; public IntPtr Names; [MarshalAs(UnmanagedType.LPWStr)] public string? Title; }
+    [DllImport("shell32", CharSet = CharSet.Unicode, EntryPoint = "SHFileOperationW")] static extern int SHFileOperation(ref FileOperation op);
+    [DllImport("shell32", CharSet = CharSet.Unicode, EntryPoint = "SHFileOperationW")] static extern int SHFileOperation32(ref FileOperation32 op);
+    [DllImport("shell32")] static extern int SHGetKnownFolderPath(ref Guid id, uint flags, IntPtr token, out IntPtr path);
+
+    public static (long Bytes, long Count) RecycleBin(string root)
+    {
+        // On 32-bit Windows the structure is packed: 4 + 8 + 8 bytes
+        if (IntPtr.Size == 4) { byte* b = stackalloc byte[20]; *(int*)b = 20; return SHQueryRecycleBin32(root, b) == 0 ? (*(long*)(b + 4), *(long*)(b + 12)) : (0, 0); }
+        var i = new BinInfo { Size = sizeof(BinInfo) };
+        return SHQueryRecycleBin(root, ref i) == 0 ? (i.Bytes, i.Count) : (0, 0);
+    }
+    [DllImport("shell32", CharSet = CharSet.Unicode, EntryPoint = "SHQueryRecycleBinW")] static extern int SHQueryRecycleBin32(string root, byte* info);
+    public static bool EmptyRecycleBin(string root) => SHEmptyRecycleBin(IntPtr.Zero, root, 1 | 2 | 4) == 0;
+
+    /// <summary>To the Recycle Bin. When something is too large for it, Windows asks the person instead of deleting it for good (FOF_WANTNUKEWARNING).</summary>
+    public static bool Recycle(string path)
+    {
+        const ushort how = 0x0040 | 0x0010 | 0x0004 | 0x0400 | 0x4000;  // ALLOWUNDO, NOCONFIRMATION, SILENT, NOERRORUI, WANTNUKEWARNING
+        if (IntPtr.Size == 4) { var o = new FileOperation32 { What = 3, From = path + "\0", Flags = how }; return SHFileOperation32(ref o) == 0 && o.Aborted == 0; }
+        var op = new FileOperation { What = 3, From = path + "\0", Flags = how };
+        return SHFileOperation(ref op) == 0 && op.Aborted == 0;
+    }
+
+    public static string? KnownFolder(string id)
+    {
+        var g = new Guid(id);
+        int r = SHGetKnownFolderPath(ref g, 0x4000, IntPtr.Zero, out IntPtr p);  // KF_FLAG_DONT_VERIFY
+        try { return r == 0 ? Marshal.PtrToStringUni(p).TrimEnd('\\') : null; } finally { Marshal.FreeCoTaskMem(p); }
+    }
+
+    // ------------------------------------------------------------ programs
+
+    [StructLayout(LayoutKind.Sequential)] public struct Text { public ushort Bytes, Room; public char* At; }
+    /// <summary>SYSTEM_PROCESS_INFORMATION. The times in it are undocumented, but the same since Windows NT; Task Manager reads them too.</summary>
+    [StructLayout(LayoutKind.Sequential)] public struct ProcessInfo { public uint Next, Threads; public long A; public uint B, C; public ulong D; public long Created, User, Kernel; public Text Name; public int Priority; public IntPtr Id, Parent; public uint Handles, Session; }
+    [StructLayout(LayoutKind.Sequential)] struct ProcessImage { public IntPtr Id; public Text Name; }
+    [DllImport("ntdll")] public static extern int NtQuerySystemInformation(int kind, byte* buffer, int size, out int needed);
+    [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)] static extern uint QueryDosDevice(string drive, StringBuilder target, int size);
+    [DllImport("kernel32", SetLastError = true)] public static extern IntPtr OpenProcess(uint access, bool inherit, int id);
+    [DllImport("kernel32", SetLastError = true)] public static extern bool TerminateProcess(IntPtr h, uint code);
+    [DllImport("kernel32")] public static extern bool CloseHandle(IntPtr h);
+    [DllImport("kernel32")] public static extern uint GetCurrentProcessId();
+    public const uint Terminate = 1;
+
+    /// <summary>The program file of any process, also of services, without being administrator (undocumented: SystemProcessIdInformation)</summary>
+    public static string ImageOf(IntPtr id)
+    {
+        char* name = stackalloc char[1024];
+        var i = new ProcessImage { Id = id, Name = new Text { Room = 2048, At = name } };
+        if (NtQuerySystemInformation(88, (byte*)&i, sizeof(ProcessImage), out _) < 0) return "";
+        return DosPath(new string(name, 0, i.Name.Bytes / 2));
+    }
+
+    static readonly Dictionary<string, string> devices = new();
+    /// <summary>\Device\HarddiskVolume3\Windows → C:\Windows</summary>
+    public static string DosPath(string path)
+    {
+        lock (devices)
+        {
+            if (devices.Count == 0)
+                for (char c = 'A'; c <= 'Z'; c++) { var s = new StringBuilder(500); if (QueryDosDevice(c + ":", s, 500) > 0) devices[s + @"\"] = c + @":\"; }
+            foreach (var d in devices) if (path.StartsWith(d.Key, StringComparison.OrdinalIgnoreCase)) return d.Value + path.Substring(d.Key.Length);
+        }
+        return path;
+    }
+
+    public delegate bool EachWindow(IntPtr window, IntPtr x);
+    [DllImport("user32")] static extern bool EnumWindows(EachWindow f, IntPtr x);
+    [DllImport("user32")] static extern uint GetWindowThreadProcessId(IntPtr w, out int id);
+    [DllImport("user32")] static extern bool IsWindowVisible(IntPtr w);
+    [DllImport("user32")] static extern IntPtr GetWindow(IntPtr w, uint what);
+    [DllImport("user32")] static extern int GetWindowTextLength(IntPtr w);
+    [DllImport("dwmapi")] static extern int DwmGetWindowAttribute(IntPtr w, int what, out int value, int size);
+    [DllImport("user32", CharSet = CharSet.Unicode)] public static extern bool PostMessage(IntPtr w, uint message, IntPtr a, IntPtr b);
+
+    /// <summary>The windows a person sees on the taskbar, by process</summary>
+    public static Dictionary<int, List<IntPtr>> OpenWindows()
+    {
+        var all = new Dictionary<int, List<IntPtr>>();
+        EnumWindows((w, _) =>
+        {
+            if (IsWindowVisible(w) && GetWindow(w, 4) == IntPtr.Zero && GetWindowTextLength(w) > 0 && !(DwmGetWindowAttribute(w, 14, out int hidden, 4) == 0 && hidden != 0))
+            {
+                GetWindowThreadProcessId(w, out int id);
+                if (!all.TryGetValue(id, out var list)) all[id] = list = new();
+                list.Add(w);
+            }
+            return true;
+        }, IntPtr.Zero);
+        return all;
+    }
+
+    // ------------------------------------------------------------ being a good neighbour
+
+    [DllImport("kernel32")] static extern IntPtr GetCurrentThread();
+    [DllImport("kernel32")] static extern IntPtr GetCurrentProcess();
+    [DllImport("kernel32")] static extern bool SetThreadPriority(IntPtr t, int p);
+    [DllImport("kernel32")] static extern bool SetProcessInformation(IntPtr p, int kind, uint* value, int size);
+    [DllImport("kernel32")] static extern bool SetProcessWorkingSetSize(IntPtr p, IntPtr least, IntPtr most);
+
+    /// <summary>This thread gives way to everything else: processor, disk and memory (THREAD_MODE_BACKGROUND_BEGIN), or only the processor</summary>
+    public static void GiveWay(bool disk) { if (!disk || !SetThreadPriority(GetCurrentThread(), 0x10000)) SetThreadPriority(GetCurrentThread(), -2); }
+
+    /// <summary>Efficiency mode, as Task Manager calls it: slow cores and low clock. Windows without it just says no.</summary>
+    public static void Efficient(bool on)
+    {
+        uint* s = stackalloc uint[3]; s[0] = 1; s[1] = 1; s[2] = on ? 1u : 0u;
+        SetProcessInformation(GetCurrentProcess(), 4, s, 12);
+    }
+    /// <summary>Hands memory nobody looks at back to Windows</summary>
+    public static void Trim() { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); SetProcessWorkingSetSize(GetCurrentProcess(), new IntPtr(-1), new IntPtr(-1)); }
+
+    // ------------------------------------------------------------ power
+
+    [StructLayout(LayoutKind.Sequential)] public struct PowerStatus { public byte Plug, Battery, Percent, Saver; public int Left, Full; }
+    [DllImport("kernel32")] public static extern bool GetSystemPowerStatus(out PowerStatus s);
+    [DllImport("powrprof")] static extern byte GetPwrCapabilities(byte* c);
+    [DllImport("powrprof")] static extern uint PowerGetActiveScheme(IntPtr root, out IntPtr scheme);
+    [DllImport("powrprof")] public static extern uint PowerSetActiveScheme(IntPtr root, ref Guid scheme);
+    [DllImport("powrprof")] static extern uint PowerReadACValueIndex(IntPtr root, ref Guid scheme, ref Guid group, ref Guid setting, out uint value);
+    [DllImport("powrprof")] static extern uint PowerReadDCValueIndex(IntPtr root, ref Guid scheme, ref Guid group, ref Guid setting, out uint value);
+    [DllImport("powrprof")] static extern uint PowerWriteACValueIndex(IntPtr root, ref Guid scheme, ref Guid group, ref Guid setting, uint value);
+    [DllImport("powrprof")] static extern uint PowerWriteDCValueIndex(IntPtr root, ref Guid scheme, ref Guid group, ref Guid setting, uint value);
+    [DllImport("kernel32")] static extern IntPtr LocalFree(IntPtr p);
+
+    public static Guid? ActiveScheme() { if (PowerGetActiveScheme(IntPtr.Zero, out IntPtr p) != 0) return null; var g = *(Guid*)p; LocalFree(p); return g; }
+    public static uint? ReadPower(Guid scheme, Guid group, Guid setting, bool plugged) => (plugged ? PowerReadACValueIndex(IntPtr.Zero, ref scheme, ref group, ref setting, out uint v) : PowerReadDCValueIndex(IntPtr.Zero, ref scheme, ref group, ref setting, out v)) == 0 ? v : null;
+    public static bool WritePower(Guid scheme, Guid group, Guid setting, bool plugged, uint value) => (plugged ? PowerWriteACValueIndex(IntPtr.Zero, ref scheme, ref group, ref setting, value) : PowerWriteDCValueIndex(IntPtr.Zero, ref scheme, ref group, ref setting, value)) == 0;
+
+    /// <summary>SYSTEM_POWER_CAPABILITIES: is there a lid, and does the PC sleep the new way ("Modern Standby", where an idle screen means sleep)</summary>
+    public static (bool Lid, bool Modern) PowerCapabilities() { byte* c = stackalloc byte[256]; return GetPwrCapabilities(c) != 0 ? (c[2] != 0, c[18] != 0) : (false, false); }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct Reason { public uint Version, Flags; [MarshalAs(UnmanagedType.LPWStr)] public string Text; public IntPtr A, B, C; }
+    [DllImport("kernel32", SetLastError = true)] static extern IntPtr PowerCreateRequest(ref Reason r);
+    [DllImport("kernel32", SetLastError = true)] public static extern bool PowerSetRequest(IntPtr r, int kind);
+    [DllImport("kernel32", SetLastError = true)] public static extern bool PowerClearRequest(IntPtr r, int kind);
+    public static IntPtr PowerRequest(string why) { var r = new Reason { Flags = 1, Text = why }; return PowerCreateRequest(ref r); }
+    [DllImport("user32", SetLastError = true)] public static extern IntPtr RegisterPowerSettingNotification(IntPtr window, ref Guid setting, uint flags);
+    [DllImport("user32")] public static extern IntPtr SendMessageTimeout(IntPtr w, uint message, IntPtr a, IntPtr b, uint flags, uint ms, out IntPtr result);
+
+    // ------------------------------------------------------------ the notification area and windows
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    public struct NotifyIcon
+    {
+        public int Size; public IntPtr Window; public uint Id, Flags, Message; public IntPtr Icon;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Tip;
+        public uint State, StateMask;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)] public string Info;
+        public uint Version;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string InfoTitle;
+        public uint InfoFlags; public Guid Guid; public IntPtr BalloonIcon;
+    }
+    [StructLayout(LayoutKind.Sequential)] public struct NotifyIconId { public int Size; public IntPtr Window; public uint Id; public Guid Guid; }
+    [StructLayout(LayoutKind.Sequential)] public struct Box { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential)] public struct Spot { public int X, Y; }
+    [DllImport("shell32", CharSet = CharSet.Unicode, EntryPoint = "Shell_NotifyIconW")] public static extern bool Shell_NotifyIcon(uint what, ref NotifyIcon i);
+    [DllImport("shell32")] public static extern int Shell_NotifyIconGetRect(ref NotifyIconId id, out Box box);
+    [DllImport("user32", CharSet = CharSet.Unicode)] public static extern uint RegisterWindowMessage(string name);
+    [DllImport("user32", SetLastError = true)] public static extern IntPtr CreateIconFromResourceEx(byte[] bits, int size, bool icon, uint version, int w, int h, uint flags);
+    [DllImport("user32")] public static extern bool DestroyIcon(IntPtr h);
+    [DllImport("user32")] public static extern bool SetForegroundWindow(IntPtr w);
+    [DllImport("user32")] public static extern int GetSystemMetrics(int i);
+    [DllImport("user32")] public static extern IntPtr MonitorFromPoint(Spot p, uint flags);
+    [StructLayout(LayoutKind.Sequential)] public struct MonitorInfo { public int Size; public Box All, Work; public uint Flags; }
+    [DllImport("user32")] public static extern bool GetMonitorInfo(IntPtr m, ref MonitorInfo i);
+    [DllImport("user32")] public static extern bool GetCursorPos(out Spot p);
+    [DllImport("user32")] public static extern bool SetWindowPos(IntPtr w, IntPtr after, int x, int y, int cx, int cy, uint flags);
+    [DllImport("user32")] public static extern bool GetWindowRect(IntPtr w, out Box box);
+    [DllImport("user32")] public static extern bool AllowSetForegroundWindow(int process);
+    [DllImport("dwmapi")] public static extern int DwmSetWindowAttribute(IntPtr w, int what, ref int value, int size);
+    [DllImport("shell32", CharSet = CharSet.Unicode)] public static extern int SetCurrentProcessExplicitAppUserModelID(string id);
+    [DllImport("kernel32")] public static extern bool AttachConsole(int process);
+
+    /// <summary>A program file's small picture, as Explorer shows it</summary>
+    [DllImport("shell32", CharSet = CharSet.Unicode)] public static extern IntPtr ExtractAssociatedIcon(IntPtr instance, StringBuilder path, ref ushort index);
+}

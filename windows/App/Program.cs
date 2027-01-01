@@ -1,0 +1,81 @@
+using System;
+using System.Diagnostics;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Interop;
+
+namespace Crew;
+
+public static class Entry
+{
+    static Mutex? only;
+    /// <summary>One WinCrew is enough: two icons confuse, and two would both look after the lid</summary>
+    static bool Alone(int wait = 0)
+    {
+        only ??= new Mutex(false, @"Local\" + Shared.Name);
+        try { return only.WaitOne(wait); } catch (AbandonedMutexException) { return true; }
+    }
+    static void Call(uint message) { Native.AllowSetForegroundWindow(-1); Native.PostMessage((IntPtr)0xFFFF, message, IntPtr.Zero, IntPtr.Zero); }
+    /// <summary>Asks a running WinCrew to end, so that it can put the lid setting back first</summary>
+    static void QuitOther() { if (Alone()) return; Call(Tray.QuitMessage); Alone(10_000); }
+
+    [STAThread]
+    public static int Main(string[] args)
+    {
+        string self = Installer.Self;
+        try { if (CommandLine.Go(args) is { } code) return code; }
+        catch (Exception x) { Model.Log(x); Console.Error.WriteLine(x); return 1; }
+        Native.SetCurrentProcessExplicitAppUserModelID(Shared.Name);
+
+        int film = Array.IndexOf(args, "--film");
+        if (film >= 0) { Film.Run(System.IO.Path.GetFullPath(args[film + 1]), args.Contains("--dark"), !args.Contains("--korean")); return 0; }
+        bool quiet = args.Contains("--quiet");
+        if (args.Contains("--uninstall"))
+        {
+            if (!quiet && MessageBox.Show(T("WinCrew를 지울까요?\n\nWinCrew로 꺼 둔 프로그램은 꺼진 채로 남습니다. 다시 켜려면 지우기 전에 WinCrew에서 켜세요.", "Remove WinCrew?\n\nPrograms you turned off with it stay off. To turn them on again, do that in WinCrew first."), Shared.Name, MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return 0;
+            Installer.Remove(QuitOther); return 0;
+        }
+        if (args.Contains("--install")) { Installer.Install(QuitOther); Startup.OpenAtLogin(!args.Contains("--not-at-login"), Installer.Program); if (!quiet) Open(); return 0; }
+
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        app.DispatcherUnhandledException += (_, e) => { Model.Log(e.Exception); e.Handled = true; };
+        bool trying = args.Contains("--try"), demo = trying || args.Contains("--demo");
+        if (!demo)
+        {
+            if (!Installer.Here && !quiet && !args.Contains("--portable"))
+            {
+                // The same version is there already: open that one and ask nothing
+                if (Installer.InstalledVersion == Shared.Version) { Open(); return 0; }
+                if (!Setup()) return 0;
+            }
+            if (!Alone()) { Call(Tray.ShowMessage); return 0; }
+        }
+        var shell = new Shell(new Model(self, demo), self);
+        if (trying) { Trial.Run(shell, args.Contains("--measure")); return app.Run(); }
+        // Opened by Windows at the sign-in: stay beside the clock. Opened by a person: show the window, icon or no icon.
+        if (!quiet) shell.ShowWindow(); else { Native.Efficient(true); app.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, new Action(Native.Trim)); }
+        return app.Run();
+    }
+
+    static void Open() => Process.Start(new ProcessStartInfo(Installer.Program) { UseShellExecute = false })?.Dispose();
+
+    /// <summary>true: open from here, without installing</summary>
+    static bool Setup()
+    {
+        UI.Dark = UI.AppsDark; bool once = false, login = true, working = false; string? trouble = null, older = Installer.InstalledVersion; Sheet? w = null;
+        if (older != null) login = Startup.OpensAtLogin;
+        async void Install()
+        {
+            working = true; trouble = null; w!.Now();
+            try { await Task.Run(() => Installer.Install(() => { })); }
+            catch (Exception x) { Model.Log(x); trouble = T("설치하지 못했습니다: ", "Could not install: ") + x.Message; working = false; w.Now(); return; }
+            Startup.OpenAtLogin(login, Installer.Program); Open(); w.Close();
+        }
+        w = new Sheet(() => Pages.Setup(older, working, trouble, login, v => { login = v; w!.Now(); }, () => { if (older != null) { QuitOther(); only!.ReleaseMutex(); } Install(); }, () => { once = true; w!.Close(); }))
+        { SizeToContent = SizeToContent.WidthAndHeight, ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterScreen, Icon = UI.Picture("app.ico") };
+        w.ShowDialog();
+        return once;
+    }
+}
