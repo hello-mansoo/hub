@@ -1,4 +1,6 @@
 import AppKit
+import CrewKit
+import CrewUI
 import MacCrewCore
 import SwiftUI
 

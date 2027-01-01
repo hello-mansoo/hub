@@ -1,6 +1,9 @@
 import AppKit
+import CrewKit
 import MacCrewCore
 
+// Before anything else: crewkit finds the folder, the log, the mail and the new versions by this name
+Crew.app = Shared.crew
 Tools.through = Bundle.main.executablePath
 if CommandLineMode.run(CommandLine.arguments) { exit(0) }
 MainActor.assumeIsolated {

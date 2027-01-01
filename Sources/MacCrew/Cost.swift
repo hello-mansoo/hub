@@ -1,4 +1,5 @@
 import AppKit
+import CrewKit
 import MacCrewCore
 
 /// `MacCrew --cost`: does everything MacCrew does, over and over, and writes down what each costs the Mac and whether anything piles up.
@@ -68,7 +69,7 @@ import MacCrewCore
             if watch.pause > most, machine || watch.elsewhere, !once { print(machine ? "    The machine itself stood still. Once more:" : "    It waited for an answer of the window server of macOS. Once more:"); return await test(name, times, share: share, once: true, act) }
             say("\(name.padding(toLength: 46, withPad: " ", startingAt: 0)) ×\("\(times)".padding(toLength: 5, withPad: " ", startingAt: 0)) each \(number(took / n)) ms, processor \(number(cpu / n)) ms | longest pause of the screen \(number(watch.pause * 1000, 4, 0)) ms, of the disk for others \(number(watch.disk * 1000, 4, 0)) ms | disk \((b.disk - a.disk) >> 20) MB", watch.pause < most && cpu / took < share)
         }
-        print("macOS \(SelfCheck.system), \(ProcessInfo.processInfo.activeProcessorCount) processors, \(ProcessInfo.processInfo.physicalMemory >> 30) GB of memory")
+        print("macOS \(Problems.system), \(ProcessInfo.processInfo.activeProcessorCount) processors, \(ProcessInfo.processInfo.physicalMemory >> 30) GB of memory")
         func all(_ real: Bool) async {
             func n(_ x: Int) -> Int { real ? x : max(1, x / 50) }
             most = real ? 0.5 : 5

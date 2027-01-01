@@ -4,3 +4,5 @@ dist/
 windows/**/bin/
 windows/**/obj/
 __pycache__/
+# Names the published crewkit that was fetched; with a copy of crewkit beside this folder Swift deletes it again
+Package.resolved

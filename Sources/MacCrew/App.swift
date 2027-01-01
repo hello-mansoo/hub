@@ -1,5 +1,7 @@
 import AppKit
 import Combine
+import CrewKit
+import CrewUI
 import MacCrewCore
 import SwiftUI
 import UserNotifications
@@ -53,7 +55,7 @@ import UserNotifications
             for type in right ? [CGEventType.rightMouseDown, .rightMouseUp] : [.leftMouseDown, .leftMouseUp] { CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: at, mouseButton: right ? .right : .left)?.post(tap: .cghidEventTap); usleep(60_000) }
         }
         await rest(2)
-        print("macOS \(SelfCheck.system), clicks by \(mouse ? "mouse events" : "the button itself")")
+        print("macOS \(Problems.system), clicks by \(mouse ? "mouse events" : "the button itself")")
         say("the window is open", window?.isVisible == true)
         let f = item?.button?.window?.frame ?? .zero
         say("the icon is in the menu bar (\(Int(f.minX)), \(Int(f.minY)), \(Int(f.width)) wide)", f.width > 10 && NSScreen.screens.contains { $0.frame.intersects(f) })

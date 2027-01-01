@@ -1,3 +1,4 @@
+import CrewKit
 import Foundation
 
 /// Tries everything MacCrew leans on in macOS, for the day after an update. Changes nothing outside a folder of its own.
@@ -10,11 +11,6 @@ public struct Check: Identifiable, Equatable {
 }
 
 public enum SelfCheck {
-    public static var system: String {
-        let v = ProcessInfo.processInfo.operatingSystemVersion
-        return "\(v.majorVersion).\(v.minorVersion)" + (v.patchVersion > 0 ? ".\(v.patchVersion)" : "")
-    }
-
     public static func run() -> [Check] {
         var all: [Check] = []
         func add(_ name: Words, _ ok: Bool, _ good: Words, _ bad: Words, or: Check.Result = .bad) { all.append(Check(name: name, result: ok ? .good : or, note: ok ? good : bad)) }

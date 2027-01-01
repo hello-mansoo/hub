@@ -1,3 +1,4 @@
+import CrewKit
 import Foundation
 
 /// A program macOS starts by itself at a login or at a set time (`~/Library/LaunchAgents`).

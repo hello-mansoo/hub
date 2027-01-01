@@ -1,31 +1,12 @@
 // Made by scripts/shared.py from shared/*.json. Change it there.
+import CrewKit
 
 public enum Shared {
     public static let version = "1.0.0"
     public static let page = "https://github.com/hello-mansoo/maccrew"
     public static let contact = "contact@teddy-kim.com"
-
-    /// Light, dark
-    public enum Colour {
-        public static let bg: (UInt32, UInt32) = (0xf6f8fb, 0x0f1217)
-        public static let surface: (UInt32, UInt32) = (0xffffff, 0x161a21)
-        public static let soft: (UInt32, UInt32) = (0xf1f5f9, 0x1e242d)
-        public static let text: (UInt32, UInt32) = (0x111827, 0xe8ecf2)
-        public static let muted: (UInt32, UInt32) = (0x5f6b7a, 0x9ba7b6)
-        public static let border: (UInt32, UInt32) = (0xdbe3ee, 0x2a323d)
-        public static let borderStrong: (UInt32, UInt32) = (0xb8c6d8, 0x465263)
-        public static let dots: (UInt32, UInt32) = (0xd5dfec, 0x262e39)
-        public static let accent: (UInt32, UInt32) = (0x3182f6, 0x5b9dff)
-        public static let accentSoft: (UInt32, UInt32) = (0xe9f0ff, 0x1b2b47)
-        public static let accentText: (UInt32, UInt32) = (0x1d5fd1, 0x8dbbff)
-        public static let onAccent: (UInt32, UInt32) = (0xffffff, 0x0f1217)
-        public static let red: (UInt32, UInt32) = (0xc81e3a, 0xff8c9c)
-        public static let orange: (UInt32, UInt32) = (0xb45309, 0xf5ab62)
-        public static let green: (UInt32, UInt32) = (0x0f766e, 0x5fcfbf)
-        public static let thumb: (UInt32, UInt32) = (0xffffff, 0xe8ecf2)
-        public static let tintOrange: (UInt32, UInt32) = (0xfff1e3, 0x33241a)
-        public static let tintGreen: (UInt32, UInt32) = (0xe7f7ef, 0x16302a)
-    }
+    /// Which app this is, for crewkit
+    public static let crew = Crew(name: "MacCrew", id: "com.mansoo.hub", version: version, page: page, contact: contact)
 
     static let caches: [CacheRule] = [
         CacheRule(id: "chrome", title: Words("Chrome 캐시", "Chrome cache"), why: Words("웹 페이지를 빨리 열려고 쌓아 둔 사본", "Copies of pages, kept to open them faster"), after: Words("로그인과 방문 기록은 그대로입니다. 처음 한 번만 조금 느립니다", "Sign-ins and history stay. Pages open a little slower once"),

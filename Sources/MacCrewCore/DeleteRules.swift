@@ -1,3 +1,4 @@
+import CrewKit
 import Foundation
 
 /// The only places MacCrew may delete from for good (`refusal`), and the only ones it may move to the Trash (`trashRefusal`).

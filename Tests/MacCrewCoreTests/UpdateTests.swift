@@ -1,9 +1,19 @@
+import CrewKit
 import Foundation
 import Security
 import Testing
 @testable import MacCrewCore
 
 @Suite struct UpdateTests {
+    init() { _ = asMacCrew }
+
+    /// The foundation is crewkit's, the identity stays MacCrew's: a changed name here would lose the settings, the log and the way to a new version of everybody who has the app
+    @Test func crewkitKnowsThisAsMacCrew() {
+        #expect(Crew.app.name == "MacCrew" && Crew.app.id == "com.mansoo.hub" && Crew.app.version == Shared.version)
+        #expect(CrewPaths.support.path == NSHomeDirectory() + "/Library/Application Support/MacCrew")
+        #expect(Updates.changes("1.2.3") == "https://github.com/hello-mansoo/maccrew/releases/tag/v1.2.3")
+        #expect(Problems.about.hasPrefix("MacCrew \(Shared.version) · macOS "))
+    }
     @Test func onlyAHigherNumberIsNewer() {
         #expect(Updates.newer("1.10.0", than: "1.9.9")); #expect(Updates.newer("2.0.0", than: "1.99.99"))
         for v in ["1.4.0", "1.3.9", "0.9.9", "1.5", "v1.5.0", "1.5.0/../..", "", "1.5.0-beta", "-1.5.0"] { #expect(!Updates.newer(v, than: "1.4.0"), "\(v)") }

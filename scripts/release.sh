@@ -6,6 +6,7 @@
 #   WinCrew takes nothing else. The key lies beside the one of the Mac app. Without these two keys nobody who has the apps can update from inside.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+export CREWKIT_PUBLISHED=1  # never what lies in ../crewkit: the same code that GitHub tried and everybody can read
 REPO=hello-mansoo/maccrew; V=$(python3 -c 'import json; print(json.load(open("shared/product.json"))["version"])'); SHA=$(git rev-parse HEAD)
 stop() { echo "✘ $1" >&2; exit 1; }
 git fetch -q origin main --tags

@@ -6,10 +6,12 @@
   scripts/shared.py --check [base]  fails when the two have drifted apart (GitHub runs this on every push)
 
 Shared by hand-off, not by luck:
-1. Version, colours and caches live in shared/*.json. Both apps get them as code.
+1. Version, colours and caches live in shared/*.json. Both apps get them as code. The Mac app draws with the colours of crewkit, the package it
+   stands on, so there shared/theme.json becomes a test that the two are the same.
 2. Every sentence of the Mac app must exist in the Windows app, with the words of shared/parity.json exchanged (Finder -> Explorer).
    One that only makes sense on a Mac is listed there under "macOnly".
 3. When the files of a feature change on one side only, the check fails. Say "[mac only]" or "[windows only]" in the commit message if that is meant.
+   Where the Mac half of a feature is in crewkit, that half is Package.swift: asking for a newer crewkit there counts as a change of it.
 """
 import difflib, json, os, re, subprocess, sys
 
@@ -39,15 +41,22 @@ def quoted(s):
 
 
 def swift():
-    p, out = load("product"), ["// " + NOTE, "", "public enum Shared {"]
-    out += [f"    public static let version = {quoted(p['version'])}", f"    public static let page = {quoted(p['page'])}", f"    public static let contact = {quoted(p['contact'])}", "", "    /// Light, dark", "    public enum Colour {"]
-    out += [f"        public static let {k}: (UInt32, UInt32) = (0x{v[0]}, 0x{v[1]})" for k, v in load("theme").items() if k != "//"] + ["    }", "", "    static let caches: [CacheRule] = ["]
+    p, out = load("product"), ["// " + NOTE, "import CrewKit", "", "public enum Shared {"]
+    me = re.search(r"<key>CFBundleIdentifier</key><string>([^<]*)", read("Resources/Info.plist"))[1]
+    out += [f"    public static let version = {quoted(p['version'])}", f"    public static let page = {quoted(p['page'])}", f"    public static let contact = {quoted(p['contact'])}"]
+    out += ["    /// Which app this is, for crewkit", f"    public static let crew = Crew(name: {quoted(p['mac'])}, id: {quoted(me)}, version: version, page: page, contact: contact)", "", "    static let caches: [CacheRule] = ["]
     for r in load("caches")["rules"]:
         if not r.get("mac"):
             continue
         words = ", ".join(f"{k}: Words({quoted(r[k][0])}, {quoted(r[k][1])})" for k in ("title", "why", "after"))
         out.append(f"        CacheRule(id: {quoted(r['id'])}, {words},\n                  paths: [{', '.join(map(quoted, r['mac']))}], close: [{', '.join(map(quoted, r.get('macClose', [])))}], pinned: {str(r.get('pinned', False)).lower()}),")
     return "\n".join(out + ["    ]", "}", ""])
+
+
+def colours():
+    rows = [f"            ({quoted(k)}, Colours.{k}, (0x{v[0]}, 0x{v[1]}))," for k, v in load("theme").items() if k != "//"]
+    return "\n".join(["// " + NOTE, "import CrewKit", "import Testing", "", "@Suite struct ColourTests {", "    /// The Mac app has its colours from crewkit, WinCrew from shared/theme.json", "    @Test func bothAppsHaveTheSameColours() {",
+                      "        let all: [(String, (UInt32, UInt32), (UInt32, UInt32))] = [", *rows, "        ]", '        for (name, mac, shared) in all { #expect(mac == shared, "\\(name)") }', "    }", "}", ""])
 
 
 def csharp():
@@ -73,7 +82,7 @@ def plist():
     return number(number(read("Resources/Info.plist"), "CFBundleShortVersionString", v), "CFBundleVersion", a * 10000 + b * 100 + c)
 
 
-MADE = {"Sources/MacCrewCore/Shared.swift": swift, "windows/Core/Shared.cs": csharp, "Resources/Info.plist": plist}
+MADE = {"Sources/MacCrewCore/Shared.swift": swift, "Tests/MacCrewCoreTests/ColourTests.swift": colours, "windows/Core/Shared.cs": csharp, "Resources/Info.plist": plist}
 
 
 # 2. ---------------------------------------------------------------- sentences
@@ -202,7 +211,7 @@ def feature_drift(base):
 
 def listed():
     known = {p for f in load("parity")["features"] for p in f["mac"] + f["windows"]} | set(load("parity")["own"])
-    here = {n for n in [*sources(MAC, ".swift"), *sources(WIN, ".cs")] if n not in MADE}
+    here = {n for n in [*sources(MAC, ".swift"), *sources(WIN, ".cs")] if n not in MADE} | {"Package.swift"}
     return [f"shared/parity.json: {n} belongs to no feature" for n in sorted(here - known)] + [f"shared/parity.json: {n} does not exist" for n in sorted(known - here)]
 
 

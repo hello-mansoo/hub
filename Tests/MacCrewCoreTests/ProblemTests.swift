@@ -1,8 +1,10 @@
+import CrewKit
 import Foundation
 import Testing
 @testable import MacCrewCore
 
 @Suite struct ProblemTests {
+    init() { _ = asMacCrew }
     private func hide(_ s: String) -> String { Problems.hide(s, home: "/Users/jordan", user: "jordan") }
 
     @Test func privateNamesDoNotLeaveTheMac() {

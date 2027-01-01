@@ -1,3 +1,5 @@
+import CrewKit
+import CrewUI
 import MacCrewCore
 import SwiftUI
 
@@ -231,7 +233,7 @@ struct SystemChangedNote: View {
     @EnvironmentObject var model: Model
     var body: some View {
         HStack {
-            Text(t("macOS가 \(model.checkedSystem ?? "")에서 \(SelfCheck.system)(으)로 바뀌었습니다. 모두 잘 되는지 점검해 보세요.", "macOS went from \(model.checkedSystem ?? "") to \(SelfCheck.system). Check that everything still works.")).font(UI.body).foregroundStyle(UI.text)
+            Text(t("macOS가 \(model.checkedSystem ?? "")에서 \(Problems.system)(으)로 바뀌었습니다. 모두 잘 되는지 점검해 보세요.", "macOS went from \(model.checkedSystem ?? "") to \(Problems.system). Check that everything still works.")).font(UI.body).foregroundStyle(UI.text)
             Spacer(); Button(t("점검하기", "Check")) { model.page = .settings; model.check() }.buttonStyle(QuietButton(tone: UI.accentText))
         }.padding(13).background(UI.accentSoft, in: RoundedRectangle(cornerRadius: 12))
     }
@@ -311,7 +313,7 @@ struct SettingsPage: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            PageHead(t("설정과 점검", "Settings and check"), "MacCrew \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") · macOS \(SelfCheck.system)") { EmptyView() }
+            PageHead(t("설정과 점검", "Settings and check"), "MacCrew \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") · macOS \(Problems.system)") { EmptyView() }
             Card {
                 VStack(spacing: 0) {
                     Row(title: t("메뉴 막대에 아이콘 두기", "Icon in the menu bar"), note: t("꺼도 앱을 열면 이 창에서 모두 쓸 수 있습니다", "Without it, open the app: this window does everything"), icon: "menubar.rectangle") { Switch(on: model.showIcon, name: t("메뉴 막대 아이콘", "Menu bar icon")) { model.showIcon = $0 } }

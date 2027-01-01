@@ -1,25 +1,11 @@
 import AppKit
+import CrewKit
+import CrewUI
 import MacCrewCore
 import SwiftUI
 
-/// Colours and sizes of Mansoo Wiki and Teddistory (`src/styles/tokens.css`), each with its dark twin. The colours are in `shared/theme.json`, for Windows too.
-/// Blue means "you can act here" or "you are here". It is not decoration.
-enum UI {
-    private static func pair(_ both: (UInt32, UInt32)) -> Color {
-        func c(_ v: UInt32) -> NSColor { NSColor(srgbRed: CGFloat(v >> 16 & 255) / 255, green: CGFloat(v >> 8 & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1) }
-        return Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? c(both.1) : c(both.0) })
-    }
-    static let bg = pair(Shared.Colour.bg), surface = pair(Shared.Colour.surface), soft = pair(Shared.Colour.soft)
-    static let text = pair(Shared.Colour.text), muted = pair(Shared.Colour.muted)
-    static let border = pair(Shared.Colour.border), borderStrong = pair(Shared.Colour.borderStrong), dots = pair(Shared.Colour.dots)
-    static let accent = pair(Shared.Colour.accent), accentSoft = pair(Shared.Colour.accentSoft), accentText = pair(Shared.Colour.accentText), onAccent = pair(Shared.Colour.onAccent)
-    static let red = pair(Shared.Colour.red), orange = pair(Shared.Colour.orange), green = pair(Shared.Colour.green), thumb = pair(Shared.Colour.thumb)
-    static let tintOrange = pair(Shared.Colour.tintOrange), tintGreen = pair(Shared.Colour.tintGreen)
-
-    static let caption = Font.system(size: 12), captionBold = Font.system(size: 12, weight: .semibold)
-    static let body = Font.system(size: 13.5), bodyBold = Font.system(size: 13.5, weight: .semibold)
-    static let lede = Font.system(size: 14.5), title = Font.system(size: 17, weight: .bold), display = Font.system(size: 24, weight: .bold)
-
+/// Colours, sizes and building blocks are crewkit's (`UI`, `Card`, `Row` …), the same in every app of the family. Here is what only MacCrew has.
+extension UI {
     static func image(_ name: String) -> NSImage {
         let places = [Bundle.main.resourceURL, URL(fileURLWithPath: FileManager.default.currentDirectoryPath + "/Resources")]
         return places.compactMap { $0.flatMap { NSImage(contentsOf: $0.appendingPathComponent(name + ".svg")) } }.first ?? NSImage()
@@ -30,108 +16,6 @@ struct Alpaca: View {
     let name: String
     var width: CGFloat = 150
     var body: some View { Image(nsImage: UI.image(name)).resizable().scaledToFit().frame(width: width).accessibilityHidden(true) }
-}
-
-/// A white sheet on the pale ground
-struct Card<Content: View>: View {
-    var padding: CGFloat = 18
-    @ViewBuilder var content: Content
-    var body: some View {
-        content.padding(padding).frame(maxWidth: .infinity, alignment: .leading)
-            .background(UI.surface, in: RoundedRectangle(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(UI.border))
-    }
-}
-
-struct Chip: View {
-    let text: String
-    var color = UI.muted, ground = UI.soft
-    init(_ text: String, color: Color = UI.muted, ground: Color = UI.soft) { self.text = text; self.color = color; self.ground = ground }
-    var body: some View { Text(text).font(UI.captionBold).monospacedDigit().foregroundStyle(color).padding(.horizontal, 9).padding(.vertical, 3).background(ground, in: Capsule()) }
-}
-
-struct PrimaryButton: ButtonStyle {
-    var wide = false
-    @Environment(\.isEnabled) private var on
-    func makeBody(configuration c: Configuration) -> some View {
-        c.label.font(UI.bodyBold).monospacedDigit().foregroundStyle(on ? UI.onAccent : UI.muted).padding(.horizontal, 16).frame(maxWidth: wide ? .infinity : nil, minHeight: 36)
-            .background(on ? UI.accent : UI.soft, in: RoundedRectangle(cornerRadius: 10)).opacity(c.isPressed ? 0.8 : 1).contentShape(Rectangle())
-    }
-}
-
-struct QuietButton: ButtonStyle {
-    var tone = UI.text
-    /// As high as the blue one it stands beside
-    var tall = false
-    @Environment(\.isEnabled) private var on
-    func makeBody(configuration c: Configuration) -> some View {
-        c.label.font(tall ? UI.bodyBold : UI.captionBold).lineLimit(1).fixedSize().foregroundStyle(on ? tone : UI.borderStrong).padding(.horizontal, tall ? 16 : 11).frame(minHeight: tall ? 36 : 28)
-            .background(c.isPressed ? UI.soft : UI.surface, in: RoundedRectangle(cornerRadius: tall ? 10 : 8)).overlay(RoundedRectangle(cornerRadius: tall ? 10 : 8).strokeBorder(UI.border)).contentShape(Rectangle())
-    }
-}
-
-/// A switch in the site's blue, whatever accent the Mac has
-struct Switch: View {
-    let on: Bool, name: String
-    var busy = false
-    let change: (Bool) -> Void
-    var body: some View {
-        Button { change(!on) } label: {
-            Capsule().fill(on ? UI.accent : UI.borderStrong).frame(width: 42, height: 25)
-                .overlay(alignment: on ? .trailing : .leading) {
-                    Circle().fill(UI.thumb).padding(3).overlay { if busy { ProgressView().controlSize(.mini) } }
-                }
-        }.buttonStyle(.plain).disabled(busy).animation(.easeOut(duration: 0.18), value: on).accessibilityLabel(name).accessibilityValue(on ? t("켜짐", "On") : t("꺼짐", "Off")).accessibilityAddTraits(.isToggle)
-    }
-}
-
-struct Tick: View {
-    let on: Bool, name: String
-    var enabled = true
-    /// Only a part of it is on
-    var some = false
-    let change: () -> Void
-    var body: some View {
-        Button(action: change) {
-            RoundedRectangle(cornerRadius: 6).fill(on ? UI.accent : UI.surface).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(on ? UI.accent : UI.borderStrong, lineWidth: 1.5))
-                .overlay { if on { Image(systemName: some ? "minus" : "checkmark").font(.system(size: 10, weight: .bold)).foregroundStyle(UI.onAccent) } }.frame(width: 19, height: 19).contentShape(Rectangle().inset(by: -6))
-        }.buttonStyle(.plain).disabled(!enabled).opacity(enabled ? 1 : 0.35).accessibilityLabel(name).accessibilityAddTraits(.isToggle).accessibilityValue(on ? (some ? "2" : "1") : "0")
-    }
-}
-
-/// One row of settings: a name, a line under it, and something at the end
-struct Row<End: View>: View {
-    let title: String
-    var note: String?
-    var icon: String?
-    @ViewBuilder var end: End
-    var body: some View {
-        HStack(spacing: 12) {
-            if let icon { Image(systemName: icon).font(.system(size: 15, weight: .medium)).foregroundStyle(UI.muted).frame(width: 22) }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(UI.bodyBold).foregroundStyle(UI.text)
-                if let note, !note.isEmpty { Text(note).font(UI.caption).foregroundStyle(UI.muted).fixedSize(horizontal: false, vertical: true) }
-            }.frame(maxWidth: .infinity, alignment: .leading)
-            end
-        }.padding(.vertical, 9)
-    }
-}
-
-struct Line: View { var body: some View { Rectangle().fill(UI.border).frame(height: 1) } }
-
-/// Choices side by side; the chosen one is a raised white piece, as on the blog
-struct Segments<Value: Hashable>: View {
-    let options: [(Value, String)]
-    @Binding var value: Value
-    var body: some View {
-        HStack(spacing: 2) {
-            ForEach(options, id: \.0) { v, name in
-                Button { value = v } label: {
-                    Text(name).font(UI.captionBold).monospacedDigit().foregroundStyle(v == value ? UI.text : UI.muted).padding(.horizontal, 12).frame(minHeight: 28)
-                        .background { if v == value { RoundedRectangle(cornerRadius: 8).fill(UI.surface).shadow(color: .black.opacity(0.1), radius: 2, y: 1) } }.contentShape(Rectangle())
-                }.buttonStyle(.plain).accessibilityAddTraits(v == value ? .isSelected : [])
-            }
-        }.padding(3).background(UI.soft, in: RoundedRectangle(cornerRadius: 11)).overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(UI.border))
-    }
 }
 
 /// The disk as one bar: what may go (blue), large files to look at (pale blue), the rest in use (grey), free (empty)
