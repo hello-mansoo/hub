@@ -251,3 +251,57 @@ public class CleanerTests
     }
     [Fact] public void DockerSizes() { Assert.Equal(1_240_000_000, Docker.Parse("1.24GB (30%)")); Assert.Equal(512_000, Docker.Parse("512kB")); Assert.Equal(0, Docker.Parse("?")); }
 }
+
+/// <summary>After deleting only what was deleted is looked at again</summary>
+public class SettlingTests
+{
+    const long MB = 1_000_000;
+    static CleanSummary Said(bool ok, params DiskItem[] asked) => new() { Results = asked.Select(i => new CleanResult { Id = i.Id, Ok = ok }).ToList() };
+    static DiskReport Made(FakeHome h)
+    {
+        h.Project(@"work\old", 90, 60_000_000); h.Project(@"work\older", 90, 70_000_000); h.Put(@"AppData\Local\Temp\left\a", 80_000_000); h.Age(@"AppData\Local\Temp\left", 30);
+        return Report(h, 700 * MB);
+    }
+    static DiskReport Report(FakeHome h, long free) { var w = h.Walk(); return new DiskReport { Total = 1000 * MB, Free = free, Items = Catalog.Items(w, h.Around), Parts = Catalog.Parts(w, h.Around, 1000 * MB - free).Where(p => p.Id is not ("swap" or "hibernate")).ToList() }; }
+    static long Of(DiskReport r, string part) => r.Parts.FirstOrDefault(p => p.Id == part)?.Bytes ?? 0;
+
+    [Fact] public void WhatIsGoneLeavesTheListAndTheParts()
+    {
+        using var h = new FakeHome(); var r = Made(h); var modules = r.Items.Single(i => i.Id == "idle-modules"); var temp = r.Items.Single(i => i.Id == "temp");
+        var keep = modules.Pieces.Single(p => p.Name == "old"); long other = modules.Pieces.Single(p => p.Name == "older").Bytes, rest = r.Parts.Where(p => p.Roots.Any(x => Paths.AtOrBelow(h["work"], x))).Single().Bytes, old = Of(r, "temp");
+        var asked = new[] { modules.Without(new[] { keep.Id })!, temp }; string part = r.Parts.Single(p => p.Roots.Any(x => Paths.AtOrBelow(h["work"], x))).Id;
+        foreach (string p in asked.SelectMany(i => i.Paths)) Directory.Delete(p, true);
+        r.Settle(Gone.Look(asked, Said(true, asked)), 850 * MB);
+        var left = r.Items.Single(i => i.Id == "idle-modules"); Assert.Equal("old", left.Pieces.Single().Name); Assert.Equal(keep.Paths, left.Paths); Assert.Equal(keep.Bytes, left.Bytes);
+        Assert.DoesNotContain(r.Items, i => i.Id == "temp"); Assert.Equal(850 * MB, r.Free); Assert.Equal(rest - other, Of(r, part)); Assert.Equal(old - temp.Bytes, Of(r, "temp"));
+        // The same as measuring again
+        var again = Report(h, 850 * MB).Items.Single(i => i.Id == "idle-modules"); Assert.Equal(again.Bytes, left.Bytes); Assert.Equal(again.Paths, left.Paths);
+    }
+    [Fact] public void WhatCouldNotGoStays()
+    {
+        using var h = new FakeHome(); var r = Made(h); var temp = r.Items.Single(i => i.Id == "temp"); int n = r.Items.Count;
+        Assert.Empty(Gone.Look(new[] { temp }, Said(false, temp)));
+        // Half of it went: the rest is looked at, and only that
+        File.Delete(h[@"AppData\Local\Temp\left\a"]); h.Put(@"AppData\Local\Temp\left\b", 30_000_000);
+        r.Settle(Gone.Look(new[] { temp }, Said(true, temp)), 750 * MB); Assert.Equal(n, r.Items.Count); Assert.InRange(r.Items.Single(i => i.Id == "temp").Bytes, 30_000_000, 30_100_000);
+    }
+    [Fact] public void AResultMeasuredMeanwhileDoesNotBringItBack()
+    {
+        using var h = new FakeHome(); var early = Made(h); var modules = early.Items.Single(i => i.Id == "idle-modules"); foreach (string p in modules.Paths) Directory.Delete(p, true);
+        var gone = Gone.Look(new[] { modules }, Said(true, modules)); early.Settle(gone, 830 * MB); Assert.DoesNotContain(early.Items, i => i.Id == "idle-modules");
+        // Measured after the delete: nothing is subtracted a second time
+        var late = Report(h, 830 * MB); string before = Json.Text(late); late.Settle(gone, 830 * MB); Assert.Equal(before, Json.Text(late));
+    }
+    [Fact] public void TheRecycleBinFillsAndEmpties()
+    {
+        using var h = new FakeHome(); string file = h.Put(@"Videos\trip.mp4", 80_000_000); var r = Report(h, 700 * MB);
+        var film = new DiskItem { Id = "f", Tier = Tier.Review, Act = Act.Recycle, Paths = { file }, Places = { file }, Bytes = 80_000_000 }; r.Items = new() { film }; File.Delete(file);
+        var bin = Catalog.Bin((80_000_000, 1))!; r.Settle(Gone.Look(new[] { film }, Said(true, film)), 700 * MB, bin); Assert.Same(bin, r.Items.Single()); Assert.Equal(80_000_000, Of(r, "trash"));
+        r.Settle(Gone.Look(new[] { bin }, Said(false, bin)), 700 * MB); Assert.Single(r.Items);
+        r.Settle(Gone.Look(new[] { bin }, Said(true, bin)), 780 * MB); Assert.Empty(r.Items); Assert.Equal(0, Of(r, "trash"));
+    }
+    [Fact] public void AResultOfAnOlderVersionCanBeRead()
+    {
+        var r = Json.Parse<DiskReport>("{\"Free\":5,\"Parts\":[{\"Id\":\"work\",\"Bytes\":9,\"Children\":[]}],\"Items\":[]}")!; Assert.Empty(r.Parts.Single().Roots); r.Settle(new List<Gone>(), 6); Assert.Equal(6, r.Free);
+    }
+}

@@ -92,6 +92,19 @@ import MacCrewCore
             // The measuring that MacCrew began by itself when its window opened
             m.stopMeasuring(); let asked = Date(); while m.progress != nil, Date().timeIntervalSince(asked) < 60 { await rest(0.2) }
             if m.progress != nil { say("the measuring ends when it is stopped", false) }
+            // As a person does it: an idle project, the button, and what MacCrew does afterwards
+            let project = CrewPaths.home + "/maccrew-cost-project", modules = project + "/node_modules"
+            await Task.detached {
+                for d in 0..<50 { let p = "\(modules)/lib\(d)"; try? fm.createDirectory(atPath: p, withIntermediateDirectories: true); for f in 0..<20 { fm.createFile(atPath: "\(p)/\(f).js", contents: Data(repeating: 7, count: 4096)) } }
+                for f in ["package.json", "package-lock.json"] { fm.createFile(atPath: "\(project)/\(f)", contents: Data("{}".utf8), attributes: [.modificationDate: Date(timeIntervalSinceNow: -90 * 86400)]) }
+            }.value
+            let item = DiskItem(id: "cost", tier: .safe, title: Words("cost"), why: Words(""), bytes: 4_096_000, places: [modules], action: .remove([modules]))
+            if m.report == nil { m.report = DiskReport(at: Date(), seconds: 0, total: Volume.now().total, free: Volume.now().free, items: [], parts: [], denied: 0) }
+            m.report!.items.append(item); m.outcome = nil
+            await test("pressing Delete, and the 3 s after it", 1) { _ in m.clean([item]); let s = Date(); while m.outcome == nil, Date().timeIntervalSince(s) < 60 { await rest(0.02) }; await rest(3) }
+            if fm.fileExists(atPath: modules) || m.outcome?.results.first?.ok != true || m.report!.items.contains(where: { $0.id == "cost" }) { say("what was deleted is gone and no longer in the list", false) }
+            if m.progress != nil { say("the whole disk is not measured again after a delete", false) }
+            try? fm.removeItem(atPath: project)
             await rest(3.5)
         }
         // Once in small, so that everything is loaded; what comes on top of that in the long run is what piles up

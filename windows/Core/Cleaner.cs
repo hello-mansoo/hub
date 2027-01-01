@@ -88,6 +88,92 @@ public sealed class Cleaner
     public static readonly Words InUse = new("쓰는 중이라 그대로 두었습니다", "In use, so nothing was touched");
 }
 
+/// <summary>What became of one thing that was asked to go</summary>
+public sealed class Gone
+{
+    public DiskItem Item = new();
+    /// <summary>Of its places those that are still there, and how large they are now</summary>
+    public Dictionary<string, long> Left = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Looks only at the places that were asked to go. What nothing happened to is not in the answer.</summary>
+    public static List<Gone> Look(IEnumerable<DiskItem> asked, CleanSummary summary)
+    {
+        var ok = new HashSet<string>(summary.Results.Where(r => r.Ok).Select(r => r.Id)); var found = new List<Gone>();
+        foreach (var i in asked)
+        {
+            if (!i.ByPath) { if (ok.Contains(i.Id)) found.Add(new Gone { Item = i }); continue; }
+            var here = i.Paths.Where(p => Native.GetFileAttributes(Paths.Long(p)) != Native.NoFile).ToList();
+            if (here.Count == i.Paths.Count && !ok.Contains(i.Id)) continue;
+            var g = new Gone { Item = i }; foreach (string p in here) g.Left[p] = Size(p);
+            found.Add(g);
+        }
+        return found;
+    }
+    static long Size(string path)
+    {
+        try { if (!Directory.Exists(path)) return new FileInfo(path).Length; } catch (Exception) { return 0; }
+        return new TreeWalker(new[] { new TreeWalker.Root(path, 0) }, threads: 2).Go().Sizes.TryGetValue(path, out var t) ? t.Bytes : 0;
+    }
+}
+
+public static class Settling
+{
+    /// <summary>Takes out of the list what was deleted, so that the whole disk need not be measured again. Right as well for a result that
+    /// was measured while something was being deleted: what it did not see is not subtracted a second time.</summary>
+    public static void Settle(this DiskReport r, IEnumerable<Gone> gone, long free, DiskItem? bin = null)
+    {
+        r.Free = free;
+        foreach (var g in gone)
+        {
+            int at = r.Items.FindIndex(x => x.Id == g.Item.Id); if (at < 0) continue;
+            var i = r.Items[at]; long before = i.Bytes;
+            if (!g.Item.ByPath || !i.ByPath) { r.Items.RemoveAt(at); Subtract(r, before, null, i.Id); continue; }
+            var asked = new HashSet<string>(g.Item.Paths, StringComparer.OrdinalIgnoreCase);
+            bool Stays(string p) => !asked.Contains(p) || g.Left.ContainsKey(p);
+            long Size(IEnumerable<string> paths) => paths.Sum(p => g.Left.TryGetValue(p, out long b) ? b : 0);
+            var stay = i.Paths.Where(Stays).ToList(); long bytes = before; var pieces = new List<Piece>();
+            if (i.Pieces.Count == 0)
+            {
+                if (i.Paths.All(asked.Contains)) bytes = Size(stay);
+                else if (stay.Count < i.Paths.Count) bytes = Math.Max(0, before - Math.Max(0, g.Item.Bytes - Size(asked)));
+                Subtract(r, before - bytes, i.Paths.FirstOrDefault(), i.Id);
+            }
+            else
+            {
+                foreach (var p in i.Pieces)
+                {
+                    var left = p.Paths.Where(Stays).ToList(); long now = left.Count == 0 ? 0 : p.Paths.All(asked.Contains) ? Size(p.Paths) : p.Bytes;
+                    Subtract(r, p.Bytes - now, p.Paths.FirstOrDefault(), i.Id);
+                    if (left.Count > 0) pieces.Add(new Piece { Name = p.Name, Place = p.Place, Changed = p.Changed, Paths = left, Bytes = now });
+                }
+                bytes = pieces.Sum(p => p.Bytes);
+            }
+            if (stay.Count == 0 || bytes < 1_000_000) r.Items.RemoveAt(at);
+            else { i.Paths = stay; i.Places = i.Places.Where(Stays).ToList(); i.Pieces = pieces; i.Bytes = bytes; }
+        }
+        if (bin != null)
+        {
+            r.Items.RemoveAll(x => x.Id == bin.Id); r.Items.Add(bin);
+            if (r.Parts.FirstOrDefault(p => p.Id == bin.Id) is { } part) part.Bytes = bin.Bytes; else if (r.Parts.Count > 0) r.Parts.Add(Catalog.BinPart(bin.Bytes));
+        }
+        // What the folders do not explain
+        if (r.Parts.FirstOrDefault(p => p.Id == Catalog.Unseen) is { } rest) rest.Bytes = Math.Max(0, r.Used - r.Parts.Where(p => p != rest).Sum(p => p.Bytes));
+        r.Parts.RemoveAll(p => p.Bytes <= 0);
+    }
+
+    static void Subtract(DiskReport r, long bytes, string? path, string id)
+    {
+        if (bytes <= 0) return;
+        // The Recycle Bin by its name; otherwise the part with the nearest folder above
+        var part = r.Parts.FirstOrDefault(p => p.Id == id); int nearest = 0;
+        if (part == null && path != null) foreach (var p in r.Parts) foreach (string root in p.Roots) if (root.Length > nearest && Paths.AtOrBelow(path, root)) { part = p; nearest = root.Length; }
+        if (part == null) return;
+        part.Bytes = Math.Max(0, part.Bytes - bytes);
+        if (path != null && part.Children.FirstOrDefault(c => Paths.AtOrBelow(path, c.Path)) is { } child) child.Bytes -= bytes;
+        part.Children.RemoveAll(c => c.Bytes < 50_000_000);
+    }
+}
+
 /// <summary>Deletes a folder that DeleteRules allowed. First it gets another name: Windows refuses that while any program has anything inside open,
 /// so a folder in use stays whole instead of losing half of its files. Programs and libraries that run are not "open" for Windows, so they are asked one by one.
 /// What was begun is written down, and ended at the next start if the PC was switched off meanwhile.</summary>

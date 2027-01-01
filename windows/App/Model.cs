@@ -176,15 +176,21 @@ public sealed class Model
             var around = await Task.Run(() => { Remover.Continue(new DeleteRules()); return Surroundings.Here(); });
             if (first) Take(await Task.Run(() => Scanner.Report(Scanner.Quick(), around, kept, true)));
             var r = await Task.Run(() => Scanner.Report(w, around, kept));
-            Progress = null; Take(r);
-            await Task.Run(() => { Json.Write(ReportFile, r); });
+            Progress = null; Take(r); deletedMeanwhile.Clear();
+            SaveReport();
         }
         catch (Exception x) { Log(x); }
         finally { watch.Stop(); walker = null; Progress = null; Draw(); await Task.Run(GC.Collect); }
     }
 
+    /// <summary>Put into words here, where nobody changes it meanwhile</summary>
+    void SaveReport() { try { Json.Write(ReportFile, Report!); } catch (Exception x) { Log(x); } }
+    /// <summary>Deleted while the disk was being measured: the result may still have it</summary>
+    readonly List<(List<Gone> Gone, DiskItem? Bin)> deletedMeanwhile = new();
+
     void Take(DiskReport r)
     {
+        foreach (var (gone, bin) in deletedMeanwhile) r.Settle(gone, r.Free, bin);
         // What a person unticked stays unticked; something new follows its rule
         var known = new HashSet<string>(Report?.Items.Select(i => i.Id) ?? Array.Empty<string>());
         Ticked = new(r.Items.Where(i => known.Contains(i.Id) ? Ticked.Contains(i.Id) : i.Ticked).Select(i => i.Id));
@@ -227,12 +233,12 @@ public sealed class Model
         Cleaning = items[0].Title; Outcome = null; CleanStep = 1; CleanTotal = items.Count; Draw();
         if (Demo) { await Task.Delay(1200); Crew.Demo.Finish(this, items); return; }
         var s = await Work.Quietly(() => new Cleaner(log: Paths.Support + @"\cleanup-log.jsonl").Clean(items, i => ui.BeginInvoke(new Action(() => { Cleaning = i.Title; CleanStep = items.FindIndex(x => x.Id == i.Id) + 1; Draw(); }))));
+        var (left, full) = await Work.Quietly(() => (Gone.Look(items, s), items.Any(i => i.Act == Crew.Act.Recycle) ? Catalog.Bin(Native.RecycleBin(Path.GetPathRoot(Paths.Home))) : null));
         Cleaning = null; Outcome = s;
         if (s.Results.FirstOrDefault(r => r.Message.En.Contains("could not be")) is { } stayed) Fail(new Words("디스크 정리", "Clean up"), $"{stayed.Title.Text}: {stayed.Message.Text}");
-        var gone = new HashSet<string>(s.Results.Where(r => r.Ok).Select(r => r.Id));
-        Report!.Items.RemoveAll(i => gone.Contains(i.Id)); Report.Free = s.FreeAfter;
-        Draw(); IconChanged?.Invoke();
-        Scan();
+        // Only what was deleted is looked at again. Measuring everything after each delete would be minutes of work for numbers that are known.
+        Report!.Settle(left, s.FreeAfter, full); if (Progress != null) deletedMeanwhile.Add((left, full));
+        Draw(); IconChanged?.Invoke(); SaveReport();
     }
 
     public void Reveal(IEnumerable<string> paths)

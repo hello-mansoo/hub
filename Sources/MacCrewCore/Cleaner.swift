@@ -100,6 +100,93 @@ public struct Cleaner {
     }
 }
 
+/// What became of one thing that was asked to go
+public struct Gone {
+    let item: DiskItem
+    /// Of its places those that are still there, and how large they are now
+    let left: [String: Int64]
+
+    /// Looks only at the places that were asked to go. What nothing happened to is not in the answer.
+    public static func look(_ asked: [DiskItem], _ summary: CleanSummary) -> [Gone] {
+        let ok = Set(summary.results.filter(\.ok).map(\.id))
+        return asked.compactMap { i in
+            guard let paths = i.action.paths else { return ok.contains(i.id) ? Gone(item: i, left: [:]) : nil }
+            let here = paths.filter { var s = stat(); return lstat($0, &s) == 0 }
+            if here.count == paths.count && !ok.contains(i.id) { return nil }
+            return Gone(item: i, left: Dictionary(here.map { ($0, size($0)) }) { a, _ in a })
+        }
+    }
+    static func size(_ path: String) -> Int64 {
+        var s = stat(); guard lstat(path, &s) == 0 else { return 0 }
+        if s.st_mode & S_IFMT != S_IFDIR { return Int64(s.st_blocks) * 512 }
+        return TreeWalker(roots: [path], splitDepth: 0, threads: 2).run().sizes[path]?.bytes ?? 0
+    }
+}
+
+extension Action {
+    /// What is deleted or moved. nil when somebody else does it, such as Docker.
+    var paths: [String]? { switch self { case .remove(let p), .trash(let p): p; default: nil } }
+}
+
+extension DiskReport {
+    /// Takes out of the list what was deleted, so that the whole disk need not be measured again. Right as well for a result that
+    /// was measured while something was being deleted: what it did not see is not subtracted a second time.
+    public mutating func settle(_ gone: [Gone], free: Int64, trash: DiskItem? = nil) {
+        self.free = free
+        for g in gone {
+            guard let at = items.firstIndex(where: { $0.id == g.item.id }) else { continue }
+            var i = items[at]; let before = i.bytes
+            guard let asked = g.item.action.paths.map(Set.init), let mine = i.action.paths else {
+                items.remove(at: at); subtract(before, at: nil, part: i.id); continue
+            }
+            func stays(_ p: String) -> Bool { !asked.contains(p) || g.left[p] != nil }
+            func size(_ paths: [String]) -> Int64 { paths.reduce(0) { $0 + (g.left[$1] ?? 0) } }
+            let stay = mine.filter(stays)
+            if i.pieces.isEmpty {
+                if asked.isSuperset(of: mine) { i.bytes = size(stay) }
+                else if stay.count < mine.count { i.bytes = max(0, before - max(0, g.item.bytes - size(Array(asked)))) }
+                subtract(before - i.bytes, at: mine.first, part: i.id)
+            } else {
+                i.pieces = i.pieces.compactMap { p in
+                    var p = p; let was = p.bytes, first = p.paths.first
+                    if asked.isSuperset(of: p.paths) { p.bytes = size(p.paths) }
+                    p.paths.removeAll { !stays($0) }
+                    if p.paths.isEmpty { p.bytes = 0 }
+                    subtract(was - p.bytes, at: first, part: i.id)
+                    return p.paths.isEmpty ? nil : p
+                }
+                i.bytes = i.pieces.reduce(0) { $0 + $1.bytes }
+            }
+            if case .remove = i.action { i.action = .remove(stay) } else { i.action = .trash(stay) }
+            i.places.removeAll { !stays($0) }
+            if stay.isEmpty || i.bytes < 1_000_000 { items.remove(at: at) } else { items[at] = i }
+        }
+        if let trash {
+            items.removeAll { $0.id == trash.id }; items.append(trash)
+            if let p = parts.firstIndex(where: { $0.id == trash.id }) { parts[p].bytes = trash.bytes }
+            else if !parts.isEmpty { parts.append(DiskPart(id: trash.id, name: trash.title, note: Catalog.trashNote, bytes: trash.bytes)) }
+        }
+        // What the folders do not explain
+        if let u = parts.firstIndex(where: { $0.id == Catalog.unseen }) { parts[u].bytes = max(0, used - parts.reduce(0) { $0 + $1.bytes } + parts[u].bytes) }
+        parts.removeAll { $0.bytes <= 0 }
+    }
+    private mutating func subtract(_ bytes: Int64, at path: String?, part id: String) {
+        guard bytes > 0 else { return }
+        func above(_ root: String, _ p: String) -> Bool { p == root || p.hasPrefix(root + "/") }
+        // The Trash by its name; otherwise the part with the nearest folder above
+        var best: (Int, Int)?
+        for (n, p) in parts.enumerated() {
+            if p.id == id { best = (n, .max); break }
+            guard let path else { continue }
+            for r in p.roots ?? [] where above(r, path) && r.count > best?.1 ?? 0 { best = (n, r.count) }
+        }
+        guard let n = best?.0 else { return }
+        parts[n].bytes = max(0, parts[n].bytes - bytes)
+        if let path, let c = parts[n].children.firstIndex(where: { above($0.path, path) }) { parts[n].children[c].bytes -= bytes }
+        parts[n].children.removeAll { $0.bytes < 50_000_000 }
+    }
+}
+
 public enum Usage {
     /// Folders some program of mine works in now (its current folder, or a program file it runs).
     /// nil when `lsof` did not finish. Its answer can never be empty, because MacCrew itself is in it.

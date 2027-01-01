@@ -190,14 +190,20 @@ struct BarApp: Identifiable, Equatable {
             r.partial = !full
             watch.cancel()
             walker = nil; progress = nil
-            take(r)
-            if let data = try? JSONEncoder().encode(r) { try? data.write(to: reportFile, options: .atomic) }
+            take(r); deletedMeanwhile = []
+            saveReport()
         }
     }
 
     func stopMeasuring() { walker?.cancel() }
 
+    /// Deleted while the disk was being measured: the result may still have it
+    private var deletedMeanwhile: [([Gone], DiskItem?)] = []
+    private func saveReport() { if let r = report, let data = try? JSONEncoder().encode(r) { try? data.write(to: reportFile, options: .atomic) } }
+
     private func take(_ r: DiskReport) {
+        var r = r
+        for (gone, trash) in deletedMeanwhile { r.settle(gone, free: r.free, trash: trash) }
         // What a person unticked stays unticked; something new follows its rule
         let known = Set(report?.items.map(\.id) ?? [])
         ticked = Set(r.items.filter { known.contains($0.id) ? ticked.contains($0.id) : $0.ticked }.map(\.id))
@@ -240,14 +246,15 @@ struct BarApp: Identifiable, Equatable {
             let summary = await Task.detached(priority: .utility) {
                 Cleaner(running: { Set(AppWatch.running().map(\.id)) }).clean(items) { item in Task { @MainActor in self.cleaning = item.title; self.cleanStep = (items.firstIndex { $0.id == item.id } ?? 0) + 1 } }
             }.value
+            let (gone, trash) = await Task.detached(priority: .utility) { (Gone.look(items, summary), items.contains { if case .trash = $0.action { true } else { false } } ? Catalog.trash() : nil) }.value
             cleaning = nil
             outcome = summary
             if let r = summary.results.first(where: { $0.message.en.contains("could not be") }) { failed(Words("디스크 정리", "Clean up"), "\(r.title.text): \(r.message.text)") }
-            let gone = Set(summary.results.filter(\.ok).map(\.id))
-            report?.items.removeAll { gone.contains($0.id) }
-            report?.free = summary.freeAfter
+            // Only what was deleted is looked at again. Measuring everything after each delete would be a minute of work for numbers that are known.
+            report?.settle(gone, free: summary.freeAfter, trash: trash)
+            if progress != nil { deletedMeanwhile.append((gone, trash)) }
             changed()
-            scan()
+            saveReport()
         }
     }
 

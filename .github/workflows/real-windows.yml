@@ -40,20 +40,29 @@ jobs:
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL; df -h / | tail -1
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm; ls -l /dev/kvm
-          cp scripts/try-install.ps1 scripts/try-vm.bat vm/oem/; mv vm/oem/try-vm.bat vm/oem/install.bat; mkdir -p vm/storage vm/shared; chmod 777 vm/shared
+          cp scripts/try-install.ps1 scripts/film-windows.ps1 scripts/try-vm.bat vm/oem/; mv vm/oem/try-vm.bat vm/oem/install.bat; mkdir -p vm/storage vm/shared; chmod 777 vm/shared
       - name: Set Windows up and try WinCrew in it
         env: { VERSION: "${{ matrix.version }}" }
         run: |
-          docker run -d --name windows -e VERSION="$VERSION" -e DISK_SIZE=40G -e RAM_SIZE=8G -e CPU_CORES=4 --device=/dev/kvm --device=/dev/net/tun --cap-add NET_ADMIN -p 8006:8006 \
+          docker run -d --name windows -e VERSION="$VERSION" -e DISK_SIZE=40G -e RAM_SIZE=8G -e CPU_CORES=4 --device=/dev/kvm --device=/dev/net/tun --cap-add NET_ADMIN -e MONITOR=7101 \
             -v "$PWD/vm/storage:/storage" -v "$PWD/vm/oem:/oem" -v "$PWD/vm/shared:/shared" --stop-timeout 30 dockurr/windows >/dev/null
           for i in $(seq 1 180); do
             [ -f vm/shared/done.txt ] && break
             docker inspect -f '{{.State.Running}}' windows | grep -q true || { docker logs windows | tail -40; exit 1; }
             [ $((i % 12)) -eq 0 ] && { echo "$((i * 15 / 60)) min: $(docker logs windows 2>&1 | tail -1 | tr '\r' '\n' | tail -1 | cut -c1-150)"; ls vm/shared; }
+            # The screen as the machine shows it, seen from outside: says what it waits for when nothing comes out of it
+            [ $((i % 4)) -eq 0 ] && docker exec windows sh -c '(echo "screendump /storage/screen.png -f png"; sleep 1) | nc -w 2 localhost 7101' >/dev/null 2>&1 && sudo cp vm/storage/screen.png vm/shared/0-screen.png 2>/dev/null
             sleep 15
           done
           for f in vm/shared/*.txt; do echo "::group::$(basename "$f")"; cat "$f"; echo "::endgroup::"; done
           [ -f vm/shared/done.txt ] && ! grep -qs "✘" vm/shared/*.txt
+      - name: The film of the real desktop
+        if: always()
+        run: |
+          [ -f vm/shared/film/f0001.jpg ] || { echo "no film"; exit 0; }
+          sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg python3-pil >/dev/null
+          /usr/bin/python3 scripts/film-to-gif.py vm/shared/film vm/windows-$VERSION; sudo mv vm/windows-$VERSION.* vm/shared/; sudo rm -f vm/shared/film/f*.jpg
+        env: { VERSION: "${{ matrix.version }}" }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "real-windows-${{ matrix.version }}", path: vm/shared, if-no-files-found: ignore }
