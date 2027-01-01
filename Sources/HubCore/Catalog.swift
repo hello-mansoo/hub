@@ -1,0 +1,291 @@
+import Foundation
+
+public struct RunningApp: Equatable {
+    public var id: String, name: String
+    public init(id: String, name: String) { self.id = id; self.name = name }
+}
+
+/// Everything the rules look at besides the sizes, so a test can hand in a made-up Mac.
+public struct Surroundings {
+    public var home = HubPaths.home
+    public var scratch = "/private/tmp/claude-\(getuid())/s"
+    public var now = Date()
+    public var running: [RunningApp] = []
+    public var openFolders: Set<String> = []
+    public var docker: (build: Int64, dangling: Int64)?
+    public var appName: (String) -> String? = { _ in nil }
+    public init() {}
+    /// What is in use could not be found out, so everything counts as in use
+    public var blind = false
+    func inUse(_ path: String) -> Bool { blind || openFolders.contains { $0 == path || $0.hasPrefix(path + "/") } }
+}
+
+/// Turns sizes into a list a person can decide on. To teach Hub a new place, add it here and to `DeleteRules`.
+public enum Catalog {
+    static let day: TimeInterval = 86400
+
+    /// Left alone until the owner lets them go
+    public static let keptAtFirst = Set(CacheRule.all.filter(\.pinned).map(\.id))
+
+    /// Folders deeper than the walker records by itself
+    public static func interest(home: String = HubPaths.home) -> Set<String> {
+        func children(_ p: String) -> [String] { ((try? FileManager.default.contentsOfDirectory(atPath: p)) ?? []).filter { !$0.hasPrefix(".DS") }.map { p + "/" + $0 } }
+        func expand(_ pattern: String) -> [String] {
+            pattern.split(separator: "/").reduce([home]) { found, part in
+                part.hasSuffix("*") ? found.flatMap(children).filter { ($0 as NSString).lastPathComponent.hasPrefix(part.dropLast()) } : found.map { $0 + "/" + part }
+            }
+        }
+        var all = Set(CacheRule.all.flatMap(\.paths).flatMap(expand) + expand("Library/Caches/ms-playwright/*"))
+        for app in children(home + "/Library/Application Support") { for c in CacheRule.electron { all.insert(app + "/" + c) } }
+        for area in ["workspaces", "research-archives", "research-data"] { all.formUnion(expand("orca/\(area)/*/*")) }
+        return all
+    }
+
+    public static func items(_ w: TreeWalker.Output, _ s: Surroundings, kept: Set<String> = keptAtFirst) -> [DiskItem] {
+        var items = safe(w, s) + review(w, s) + keep(w, s)
+        for i in items.indices where kept.contains(items[i].id) && items[i].tier != .keep {
+            items[i].tier = .keep
+        }
+        return items.sorted { $0.bytes > $1.bytes }
+    }
+
+    // MARK: may go
+
+    static func safe(_ w: TreeWalker.Output, _ s: Surroundings) -> [DiskItem] {
+        let caches = s.home + "/Library/Caches", support = s.home + "/Library/Application Support"
+        func size(_ p: String) -> Int64 { w.sizes[p]?.bytes ?? 0 }
+        func children(_ p: String) -> [String] { w.sizes.keys.filter { $0.hasPrefix(p + "/") && !$0.dropFirst(p.count + 1).contains("/") } }
+        var items: [DiskItem] = []
+        func add(_ id: String, _ title: Words, _ why: Words, _ after: Words, _ paths: [String], close: [String] = [], least: Int64 = 20_000_000, ticked: Bool = true) {
+            let paths = paths.filter { size($0) > 0 }.sorted()
+            let bytes = paths.reduce(0) { $0 + size($1) }
+            if bytes >= least { items.append(DiskItem(id: id, tier: .safe, title: title, why: why, after: after, bytes: bytes, places: paths, action: .remove(paths), closeFirst: close, ticked: ticked)) }
+        }
+
+        let below = w.sizes.keys.filter { $0.hasPrefix(s.home + "/") }
+        for rule in CacheRule.all {
+            let paths = below.filter { path in !path.hasSuffix("/LocalHistory") && rule.paths.contains { CacheRule.matches($0, String(path.dropFirst(s.home.count + 1))) } }
+            add(rule.id, rule.title, rule.why, rule.after, paths, close: rule.close)
+        }
+
+        // Every browser kind keeps its newest build: projects of today test with it
+        let builds = Dictionary(grouping: children(caches + "/ms-playwright")) { ($0 as NSString).lastPathComponent.split(separator: "-").dropLast().joined(separator: "-") }
+        let old = builds.values.flatMap { $0.sorted { revision($0) < revision($1) }.dropLast() }
+        add("playwright", Words("예전 테스트용 브라우저 \(old.count)개", "\(old.count) old test browsers"), Words("Playwright가 새 판을 받으면서 남긴 옛 판. 종류마다 최신 판은 남깁니다", "Older Playwright builds. The newest of each kind stays"),
+            Words("옛 판을 쓰는 프로젝트는 npx playwright install로 다시 받습니다", "A project pinned to one gets it back with npx playwright install"), old, ticked: false)
+
+        let apps = Set(w.sizes.keys.filter { $0.hasPrefix(support + "/") }.map { support + "/" + $0.dropFirst(support.count + 1).prefix { $0 != "/" } })
+        for app in apps {
+            let name = (app as NSString).lastPathComponent
+            add("app:" + name, Words("\(name) 앱 캐시", "\(name) app cache"), Words("앱이 화면을 빨리 띄우려고 쌓아 둔 사본", "Copies the app keeps to start faster"), Words("앱을 열면 다시 만듭니다", "Made again when the app opens"),
+                CacheRule.electron.map { app + "/" + $0 }, close: owner(name, s), least: 50_000_000)
+        }
+        // By Apple's rule an app must be able to make anything in Library/Caches again
+        let named = Set(CacheRule.all.flatMap(\.paths).compactMap { p in p.hasPrefix("Library/Caches/") ? String(p.split(separator: "/")[2]) : nil } + ["ms-playwright", "CloudKit"])
+        for cache in children(caches) {
+            let name = (cache as NSString).lastPathComponent
+            if named.contains(name) || name.hasPrefix("com.apple.") { continue }
+            let id = name.replacingOccurrences(of: ".ShipIt", with: ""), title = s.appName(id) ?? id
+            add("cache:" + name, Words("\(title) 캐시", "\(title) cache"), Words("앱이 다시 만들 수 있는 사본", "Copies the app can make again"), Words("앱이 필요할 때 다시 만듭니다", "Made again when the app needs them"),
+                [cache], close: id.contains(".") ? [id] : owner(id, s), least: 100_000_000)
+        }
+
+        // What a finished piece of work left in the temporary folder
+        let finished = sessions(w, s).filter { $0.busy == nil }
+        let made = w.generated.filter { g in finished.contains { g.key.hasPrefix($0.path + "/") } }
+        let madeBytes = made.values.reduce(0) { $0 + $1.bytes }
+        if madeBytes >= 20_000_000 {
+            items.append(DiskItem(id: "scratch-builds", tier: .safe, title: Words("끝난 Claude 작업의 빌드 폴더", "Build folders of finished Claude work"),
+                                  why: Words("임시 폴더에 남은 node_modules와 빌드 결과 \(made.count)개. 하루 넘게 쓰지 않은 작업만", "\(made.count) node_modules and build folders in temporary work nobody used for a day"),
+                                  after: Words("필요하면 npm install로 다시 만듭니다", "npm install makes them again"), bytes: madeBytes, places: finished.map(\.path), action: .remove(made.keys.sorted())))
+        }
+        let idle = w.generated.filter { idleProject($0.key, s) }
+        let idleBytes = idle.values.reduce(0) { $0 + $1.bytes }
+        if idleBytes >= 50_000_000 {
+            items.append(DiskItem(id: "idle-modules", tier: .safe, title: Words("오래 안 쓴 프로젝트의 node_modules", "node_modules of idle projects"),
+                                  why: Words("한 달 넘게 손대지 않은 곳 \(idle.count)개. 코드와 잠금 파일은 그대로 둡니다", "\(idle.count) folders in projects untouched for a month. Code and lock files stay"),
+                                  after: Words("다시 쓸 때 npm install을 한 번 합니다", "Run npm install once when you come back"), bytes: idleBytes, places: idle.keys.sorted(), action: .remove(idle.keys.sorted())))
+        }
+        let trash = s.home + "/.Trash"
+        if size(trash) >= 1_000_000, let names = try? FileManager.default.contentsOfDirectory(atPath: trash) {
+            let count = names.filter { $0 != ".DS_Store" }.count
+            items.append(DiskItem(id: "trash", tier: .safe, title: Words("휴지통", "Trash"), why: Words("직접 버린 파일 \(count)개", "\(count) things you threw away"), after: Words("비우면 되돌릴 수 없습니다", "Cannot be undone"), bytes: size(trash),
+                                  places: [trash], action: .remove(names.map { trash + "/" + $0 }), ticked: false))
+        }
+        if let d = s.docker {
+            if d.build >= 50_000_000 { items.append(DiskItem(id: "docker-build", tier: .safe, title: Words("Docker 빌드 캐시", "Docker build cache"), why: Words("이미지를 만들며 남은 중간 단계", "Steps left over from building images"), after: Words("다음 빌드가 한 번 느려집니다", "The next build is slower once"), bytes: d.build, places: [], action: .dockerBuildCache)) }
+            if d.dangling >= 50_000_000 { items.append(DiskItem(id: "docker-images", tier: .safe, title: Words("이름 없는 Docker 이미지", "Unnamed Docker images"), why: Words("새로 빌드하면서 이름을 잃은 옛 이미지. 데이터(볼륨)는 건드리지 않습니다", "Old images that lost their name to a newer build. Volumes are not touched"), after: Words("쓰는 곳이 없습니다", "Nothing uses them"), bytes: d.dangling, places: [], action: .dockerDanglingImages)) }
+        }
+        return items
+    }
+
+    static func revision(_ path: String) -> Int { Int(path.split(separator: "-").last ?? "") ?? 0 }
+
+    /// Ids of the running apps that own a folder with this name
+    static func owner(_ folder: String, _ s: Surroundings) -> [String] {
+        let known = ["Code": "com.microsoft.VSCode", "Claude": "com.anthropic.claudefordesktop", "discord": "com.hnc.Discord", "orca": "com.stablyai.orca", "Docker Desktop": "com.docker.docker", "Notion": "notion.id", "Slack": "com.tinyspeck.slackmacgap"]
+        return Array(Set([known[folder]].compactMap { $0 } + s.running.filter { $0.name.caseInsensitiveCompare(folder) == .orderedSame }.map(\.id))).sorted()
+    }
+
+    struct Session { var path: String; var totals: TreeWalker.Totals; var busy: Words? }
+
+    /// One folder for each Claude Code session. In use: a program works in it, or something changed within a day.
+    static func sessions(_ w: TreeWalker.Output, _ s: Surroundings) -> [Session] {
+        w.sizes.compactMap { path, t in
+            guard path.hasPrefix(s.scratch + "/"), !path.dropFirst(s.scratch.count + 1).contains("/") else { return nil }
+            let fresh = s.now.timeIntervalSince1970 - Double(t.newest) < day
+            return Session(path: path, totals: t, busy: s.inUse(path) ? Words("지금 쓰는 작업입니다", "In use now") : fresh ? Words("하루 안에 쓴 작업입니다", "Used within a day") : nil)
+        }
+    }
+
+    /// `node_modules` or `.next` of a project with a lock file that nobody touched for a month
+    static func idleProject(_ path: String, _ s: Surroundings) -> Bool {
+        let name = (path as NSString).lastPathComponent
+        guard ["node_modules", ".next"].contains(name), path.hasPrefix(s.home + "/"), DeleteRules(home: s.home, scratch: s.scratch).refusal(path) == nil else { return false }
+        let fm = FileManager.default
+        let project = (path as NSString).deletingLastPathComponent
+        guard fm.fileExists(atPath: project + "/package.json") else { return false }
+        var top = project, locked = false
+        for _ in 0..<4 where top.count > s.home.count {
+            if ["package-lock.json", "yarn.lock", "pnpm-lock.yaml", "bun.lockb", "bun.lock"].contains(where: { fm.fileExists(atPath: top + "/" + $0) }) { locked = true; break }
+            top = (top as NSString).deletingLastPathComponent
+        }
+        guard locked, !s.inUse(top) else { return false }
+        func changed(_ p: String) -> Date { (try? fm.attributesOfItem(atPath: p)[.modificationDate] as? Date) ?? .distantPast }
+        let looked = [project, top].flatMap { dir in ((try? fm.contentsOfDirectory(atPath: dir)) ?? []).filter { !TreeWalker.generatedNames.contains($0) }.map { dir + "/" + $0 } } + [top + "/.git/index", top + "/.git/HEAD"]
+        return s.now.timeIntervalSince(looked.map(changed).max() ?? .distantPast) > 30 * day
+    }
+
+    // MARK: look first
+
+    public static let toTrash = Words("휴지통으로 옮깁니다", "Goes to the Trash")
+
+    static func review(_ w: TreeWalker.Output, _ s: Surroundings) -> [DiskItem] {
+        var items: [DiskItem] = []
+        for x in sessions(w, s) {
+            let made = w.generated.filter { $0.key.hasPrefix(x.path + "/") }.values.reduce(0) { $0 + $1.bytes }
+            let bytes = x.busy == nil ? x.totals.bytes - made : x.totals.bytes
+            if bytes < 100_000_000 { continue }
+            items.append(DiskItem(id: "scratch:" + (x.path as NSString).lastPathComponent, tier: .review, title: Words("Claude 작업 임시 폴더", "Temporary folder of Claude work"), why: Words("작업 중에 만든 화면 사진, 영상, 복사본. 남길 것이 있는지 보고 지우세요", "Screenshots, recordings and copies made on the way. Look for anything to keep"),
+                                  after: toTrash, bytes: bytes, places: [x.path], action: .trash([x.path]), busy: x.busy, changed: Date(timeIntervalSince1970: Double(x.totals.newest)), ticked: false))
+        }
+        let own = DeleteRules.own, rules = DeleteRules(home: s.home, scratch: (s.scratch as NSString).deletingLastPathComponent)
+        let files = w.bigFiles.filter { $0.bytes >= 500_000_000 }
+        // A folder that is large by its many files: the innermost one, so that a whole part of somebody's life is never one tick.
+        // One that is large by a few huge files shows those instead.
+        let large = w.sizes.filter { path, t in
+            guard t.bytes >= 1_000_000_000, path.hasPrefix(s.home + "/"), rules.trashRefusal(path) == nil else { return false }
+            return files.filter { $0.path.hasPrefix(path + "/") }.reduce(0) { $0 + $1.bytes } < t.bytes / 2
+        }
+        let whole = large.keys.filter { path in !large.keys.contains { $0.hasPrefix(path + "/") } }
+        for path in whole {
+            let t = large[path]!, rest = path.dropFirst(s.home.count + 1).split(separator: "/").map(String.init), place = own[rest[0]]!
+            items.append(DiskItem(id: "folder:" + path, tier: .review, title: Words(rest.last!), why: Words("폴더 · " + ([place] + rest.dropFirst().dropLast()).joined(separator: " › ") + " · 파일 \(t.files)개", "Folder · " + rest.dropLast().joined(separator: " › ") + " · \(t.files) files"), after: toTrash,
+                                  bytes: t.bytes, places: [path], action: .trash([path]), busy: s.inUse(path) ? Words("쓰는 중입니다", "In use") : nil, changed: Date(timeIntervalSince1970: Double(t.newest)), ticked: false))
+        }
+        for f in files {
+            guard f.path.hasPrefix(s.home + "/"), rules.trashRefusal(f.path) == nil, !whole.contains(where: { f.path.hasPrefix($0 + "/") }) else { continue }
+            let rest = f.path.dropFirst(s.home.count + 1).split(separator: "/").map(String.init)
+            guard let place = own[rest[0]] else { continue }
+            items.append(DiskItem(id: "file:" + f.path, tier: .review, title: Words(rest.last!), why: Words(([place] + rest.dropFirst().dropLast()).joined(separator: " › "), rest.dropLast().joined(separator: " › ")), after: toTrash,
+                                  bytes: f.bytes, places: [f.path], action: .trash([f.path]), busy: s.inUse(f.path) ? Words("쓰는 중입니다", "In use") : nil, changed: Date(timeIntervalSince1970: Double(f.modified)), ticked: false))
+        }
+        let phone = s.home + "/Library/Application Support/MobileSync"
+        if let t = w.sizes[phone], t.bytes >= 100_000_000 {
+            items.append(DiskItem(id: "phone-backup", tier: .review, title: Words("아이폰·아이패드 백업", "iPhone and iPad backups"), why: Words("맥에 저장한 기기 백업. Finder에서 기기를 연결하고 ‘백업 관리’에서 고릅니다", "Connect the device, then choose Manage Backups in Finder"), bytes: t.bytes, places: [phone], action: .none, ticked: false))
+        }
+        let downloads = s.home + "/Downloads"
+        let installers = ((try? FileManager.default.contentsOfDirectory(atPath: downloads)) ?? []).filter { ["dmg", "pkg", "iso"].contains(($0 as NSString).pathExtension.lowercased()) }.map { downloads + "/" + $0 }
+            .compactMap { p -> (String, Int64)? in
+                guard let a = try? FileManager.default.attributesOfItem(atPath: p), let size = a[.size] as? Int64, size < 500_000_000, let d = a[.modificationDate] as? Date, s.now.timeIntervalSince(d) > 30 * day else { return nil }
+                return (p, size)
+            }
+        if installers.reduce(0, { $0 + $1.1 }) >= 50_000_000 {
+            items.append(DiskItem(id: "installers", tier: .review, title: Words("예전 설치 파일 \(installers.count)개", "\(installers.count) old installers"), why: Words("다운로드에 남은 dmg·pkg. 설치가 끝났으면 필요 없습니다", "dmg and pkg files left in Downloads"), after: toTrash,
+                                  bytes: installers.reduce(0) { $0 + $1.1 }, places: installers.map(\.0), action: .trash(installers.map(\.0)), ticked: false))
+        }
+        for (path, t) in w.sizes where path.hasPrefix(s.home + "/orca/research-archives/") && path.dropFirst(s.home.count + 1).split(separator: "/").count == 4 && t.bytes >= 300_000_000 {
+            let changed = Date(timeIntervalSince1970: Double(t.newest))
+            let busy = s.inUse(path) ? Words("지금 쓰는 폴더입니다", "In use now") : s.now.timeIntervalSince(changed) < 7 * day ? Words("일주일 안에 쓴 폴더입니다", "Used within a week") : nil
+            items.append(DiskItem(id: "research:" + path, tier: .review, title: Words("연구 기록 ", "Research ") + (path as NSString).lastPathComponent, why: Words("끝난 연구의 입력과 결과. 아직 읽는 곳이 있는지 확인하고 지우세요", "Inputs and results of finished research. Check that nothing still reads them"), after: toTrash,
+                                  bytes: t.bytes, places: [path], action: .trash([path]), busy: busy, changed: changed, ticked: false))
+        }
+        return items
+    }
+
+    // MARK: stays
+
+    static func keep(_ w: TreeWalker.Output, _ s: Surroundings) -> [DiskItem] {
+        [("docker", Words("Docker"), Words("프로젝트의 데이터베이스가 들어 있습니다", "Holds the databases of your projects"), [s.home + "/Library/Containers/com.docker.docker"]),
+         ("research-data", Words("연구 데이터", "Research data"), Words("연구가 지금도 읽는 자료", "Still read by running research"), [s.home + "/orca/research-data"]),
+         ("ai-records", Words("Claude·Codex 대화 기록", "Claude and Codex transcripts"), Words("지우면 예전 작업을 다시 찾을 수 없습니다", "Without them earlier work cannot be found again"), [s.home + "/.claude/projects", s.home + "/.codex/sessions"])]
+            .compactMap { id, title, why, places in
+                let bytes = places.reduce(0) { $0 + (w.sizes[$1]?.bytes ?? 0) }
+                return bytes < 50_000_000 ? nil : DiskItem(id: id, tier: .keep, title: title, why: why, bytes: bytes, places: places, action: .none, ticked: false)
+            }
+    }
+
+    // MARK: what the disk is made of
+
+    /// Folders of the system that share the disk of the home folder
+    public static let system = ["/Library", "/System/Volumes/Data/System", "/private/var", "/Users/Shared"]
+
+    /// `used` is the whole disk, `data` the volume with the home folder on it. The rest of the disk belongs to macOS.
+    public static func parts(_ w: TreeWalker.Output, home: String = HubPaths.home, used: Int64, data: Int64? = nil) -> [DiskPart] {
+        func size(_ p: String) -> Int64 { w.sizes[p]?.bytes ?? 0 }
+        func children(_ p: String) -> [String] { w.sizes.keys.filter { $0.hasPrefix(p + "/") && !$0.dropFirst(p.count + 1).contains("/") } }
+        func part(_ id: String, _ name: Words, _ note: Words, _ roots: [String], minus: [String] = [], open: Bool = true) -> DiskPart {
+            let bytes = roots.reduce(0) { $0 + size($1) } - minus.reduce(0) { $0 + size($1) }
+            // A folder with a part of its own inside is shown one level deeper
+            let kids = (open && roots.count < 3 ? roots.flatMap(children) : roots)
+                .flatMap { k in minus.contains { $0.hasPrefix(k + "/") } ? children(k) : [k] }.filter { !minus.contains($0) }
+            return DiskPart(id: id, name: name, note: note, bytes: max(0, bytes), children: kids.map { .init(path: $0, bytes: size($0)) }.filter { $0.bytes > 50_000_000 }.sorted { $0.bytes > $1.bytes }.prefix(8).map { $0 })
+        }
+        let library = home + "/Library", caches = library + "/Caches", docker = library + "/Containers/com.docker.docker", folders = "/private/var/folders"
+        let own = ["Desktop", "Documents", "Downloads", "Movies", "Music", "Pictures", "Public"].map { home + "/" + $0 }
+        let cacheRoots = [caches] + [".npm", ".gradle", ".cache", ".yarn"].map { home + "/" + $0 }
+        let ai = [home + "/.claude", home + "/.codex"], apps = ["/Applications", home + "/Applications"]
+        let taken = Set(own + cacheRoots + ai + apps + [library, home + "/.Trash"])
+        var parts = [
+            part("own", Words("내 파일", "My files"), Words("바탕화면, 문서, 다운로드, 동영상, 사진", "Desktop, Documents, Downloads, Movies, Pictures"), own),
+            part("work", Words("작업 폴더", "Projects"), Words("프로젝트와 연구 자료, 개발 도구", "Code, research and developer tools"), children(home).filter { !taken.contains($0) } + ["/opt", "/usr/local"]),
+            part("appdata", Words("앱 데이터", "App data"), Words("앱이 저장한 내용. Docker와 캐시는 따로 셉니다", "What apps saved. Docker and caches are counted apart"), [library], minus: [caches, docker]),
+            part("apps", Words("앱", "Apps"), Words("설치한 프로그램", "Installed programs"), apps),
+            part("docker", Words("Docker", "Docker"), Words("컨테이너와 데이터베이스", "Containers and databases"), [docker], open: false),
+            part("caches", Words("캐시", "Caches"), Words("앱과 개발 도구가 다시 만들 수 있는 사본", "Copies apps and tools can make again"), cacheRoots),
+            part("temp", Words("임시 파일", "Temporary files"), Words("작업 중에 잠깐 쓰는 자리", "Used for a while during work"), ["/private/tmp", folders], open: false),
+            part("ai", Words("AI 대화 기록", "AI transcripts"), Words("Claude와 Codex", "Claude and Codex"), ai, open: false),
+            part("trash", Words("휴지통", "Trash"), Words("비우면 바로 늘어나는 자리", "Free again as soon as it is emptied"), [home + "/.Trash"], open: false),
+        ]
+        let data = min(used, data ?? used)
+        let systemHere = system.reduce(0) { $0 + size($1) } - size(folders)
+        let mine = parts.reduce(0) { $0 + $1.bytes }
+        parts.append(DiskPart(id: "macos", name: Words("macOS"), note: Words("시스템, 업데이트 준비 파일, 메모리 스왑", "The system, prepared updates, swap"), bytes: used - data + systemHere))
+        parts = parts.filter { $0.bytes > 0 }.sorted { $0.bytes > $1.bytes }
+        let rest = data - mine - systemHere
+        if rest > 500_000_000 { parts.append(DiskPart(id: unseen, name: Words("재지 않은 곳", "Not measured"), note: Words("권한이 없거나, 비밀번호와 메시지처럼 일부러 열지 않는 곳", "Shut by macOS, or never opened on purpose: passwords, messages, mail"), bytes: rest)) }
+        return parts
+    }
+    public static let unseen = "unseen"
+}
+
+public enum Scanner {
+    /// `full`: also the places macOS would ask about without Full Disk Access
+    public static func walker(home: String = HubPaths.home, full: Bool = true, system: [String] = ["/Applications", "/opt", "/usr/local", "/private/tmp"] + Catalog.system) -> TreeWalker {
+        TreeWalker(roots: [home] + system, interest: Catalog.interest(home: home), skip: Privacy.paths(home: home).union(full ? [] : Privacy.asked.map { home + "/" + $0 }))
+    }
+    /// Only the places of caches: the first list is there within seconds while the rest is measured
+    public static func quick(home: String = HubPaths.home) -> TreeWalker {
+        let places = ([home + "/Library/Caches"] + Catalog.interest(home: home).filter { !$0.hasPrefix(home + "/orca/") && !$0.hasPrefix(home + "/Library/Group Containers/") }).filter { FileManager.default.fileExists(atPath: $0) }.sorted()
+        // One below another would be counted twice
+        let roots = places.reduce(into: [String]()) { found, p in if !found.contains(where: { p == $0 || p.hasPrefix($0 + "/") }) { found.append(p) } }
+        return TreeWalker(roots: roots, interest: Set(places), skip: Privacy.paths(home: home).union(Privacy.asked.map { home + "/" + $0 }))
+    }
+    public static func report(_ walker: TreeWalker, _ around: Surroundings, kept: Set<String>) -> DiskReport {
+        let start = Date()
+        let out = walker.run()
+        let v = Volume.now()
+        return DiskReport(at: Date(), seconds: Date().timeIntervalSince(start), total: v.total, free: v.free, items: Catalog.items(out, around, kept: kept),
+                          parts: Catalog.parts(out, used: v.total - v.free, data: Volume.used()), denied: out.shut.filter { $0.hasPrefix(HubPaths.home + "/") }.count)
+    }
+}

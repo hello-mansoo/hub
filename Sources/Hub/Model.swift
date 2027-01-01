@@ -1,0 +1,375 @@
+import AppKit
+import HubCore
+import ServiceManagement
+import SwiftUI
+import UserNotifications
+
+/// A program that lives in the menu bar
+struct BarApp: Identifiable, Equatable {
+    var id: String, name: String, url: URL, running: Bool
+}
+
+@MainActor final class Model: ObservableObject {
+    enum Page: String, CaseIterable { case home, disk, battery, awake, programs, settings }
+    enum AwakeStep: Equatable { case idle, asking, failed(String) }
+
+    @Published var page: Page = .home
+    @Published var tier: Tier = .safe
+    @Published var showParts = false
+    // disk
+    @Published var report: DiskReport?
+    @Published var progress: Double?
+    @Published var ticked: Set<String> = []
+    @Published var kept: Set<String> { didSet { store.set(kept.sorted(), forKey: "kept") } }
+    @Published var confirming = false
+    @Published var cleaning: Words?
+    @Published var outcome: CleanSummary?
+    @Published var access = DiskAccess.full()
+    @Published var running: Set<String> = []
+    // awake
+    @Published var power = PowerState()
+    @Published var awakeStep = AwakeStep.idle
+    @Published var hours: Double { didSet { store.set(hours, forKey: "awakeHours"); if lidOn { LidAwake.change(options) }; if !demo { until = flagUntil() } } }
+    @Published var floor: Int { didSet { store.set(floor, forKey: "awakeFloor"); if lidOn { LidAwake.change(options) } } }
+    @Published var darkOnClose: Bool { didSet { store.set(darkOnClose, forKey: "darkOnClose") } }
+    @Published var until: Date?
+    @Published var screenOn = false
+    @Published var awakeNote: String?
+    // battery
+    @Published var uses: [ProgramUse] = []
+    @Published var banks: [BankState] = []
+    @Published var usesAt: Date?
+    @Published var lookingAtUse = false
+    @Published var bankStep = AwakeStep.idle
+    @Published var bankUntil: Date?
+    /// Say so when a bank program that was turned off runs again
+    @Published var bankWatch: Bool { didSet { store.set(bankWatch, forKey: "bankWatch"); if bankWatch { askToNotify() } } }
+    /// Turned off here; running anyway means something started them
+    private var banksOff: Set<String> { didSet { store.set(banksOff.sorted(), forKey: "banksOff") } }
+    // programs
+    @Published var jobs: [Job] = []
+    @Published var tools: [Tool] = []
+    @Published var toolOn: [String: Bool] = [:]
+    @Published var toolProblems: [String] = []
+    @Published var barApps: [BarApp] = []
+    @Published var programNote: String?
+    // settings
+    @Published var showIcon: Bool { didSet { store.set(showIcon, forKey: "showIcon"); changed() } }
+    @Published var showFree: Bool { didSet { store.set(showFree, forKey: "showFree"); changed() } }
+    @Published var atLogin = false
+    @Published var english: Bool { didSet { Words.english = english; store.set(english, forKey: "english"); refreshPrograms() } }
+    @Published var checks: [Check] = []
+    @Published var checking = false
+    @Published var checkedSystem: String? { didSet { store.set(checkedSystem, forKey: "checkedSystem") } }
+
+    /// The menu bar icon follows
+    var changed: () -> Void = {}
+    let demo: Bool
+    private let store: UserDefaults
+    private let screen = ScreenAwake()
+    private var walker: TreeWalker?
+    private var events: PowerEvents?
+    private var slow: Timer?
+    private var lidWasClosed = false
+    private var reportFile: URL { HubPaths.support.appendingPathComponent("report.json") }
+
+    init(demo: Bool = false) {
+        self.demo = demo
+        store = demo ? UserDefaults(suiteName: "com.mansoo.hub.demo")! : .standard
+        if demo { store.removePersistentDomain(forName: "com.mansoo.hub.demo") }
+        kept = Set(store.stringArray(forKey: "kept") ?? Array(Catalog.keptAtFirst))
+        hours = store.double(forKey: "awakeHours")
+        floor = store.object(forKey: "awakeFloor") as? Int ?? 20
+        darkOnClose = store.object(forKey: "darkOnClose") as? Bool ?? true
+        showIcon = store.object(forKey: "showIcon") as? Bool ?? true
+        showFree = store.object(forKey: "showFree") as? Bool ?? true
+        if let e = store.object(forKey: "english") as? Bool { Words.english = e }
+        english = Words.english
+        checkedSystem = store.string(forKey: "checkedSystem")
+        bankWatch = store.object(forKey: "bankWatch") as? Bool ?? true
+        banksOff = Set(store.stringArray(forKey: "banksOff") ?? [])
+        if demo { Demo.fill(self); return }
+        if let data = try? Data(contentsOf: reportFile), let old = try? JSONDecoder().decode(DiskReport.self, from: data) { take(old) }
+        atLogin = SMAppService.mainApp.status == .enabled
+        tick()
+        // Hub waits for macOS to call; it does not ask every few seconds. The one clock it has runs every ten minutes,
+        // together with other timers of the Mac (tolerance), and takes a few milliseconds.
+        events = PowerEvents { [weak self] in MainActor.assumeIsolated { self?.tick() } }
+        slow = Timer.scheduledTimer(withTimeInterval: 600, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tenMinutes() } }
+        slow?.tolerance = 120
+        NotificationCenter.default.addObserver(forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.lidOn, self.power.lidClosed, ProcessInfo.processInfo.thermalState == .critical else { return }
+                self.setLid(false)
+                self.awakeNote = t("맥이 너무 뜨거워져서 껐습니다", "Turned off because the Mac got too hot")
+            }
+        }
+    }
+
+    // MARK: disk
+
+    /// Free bytes now, without measuring anything
+    var free: Int64 { demo ? (report?.free ?? 0) : Volume.now().free }
+    func items(_ tier: Tier) -> [DiskItem] { report?.items(tier) ?? [] }
+    func blocked(_ item: DiskItem) -> Bool { item.busy != nil || !running.isDisjoint(with: item.closeFirst) }
+    var chosen: [DiskItem] { items(tier == .review && page == .disk ? .review : .safe).filter { ticked.contains($0.id) && !blocked($0) } }
+    var chosenSafe: [DiskItem] { items(.safe).filter { ticked.contains($0.id) && !blocked($0) } }
+
+    /// Opened by a person: what it shows should be from today
+    func appeared() {
+        if demo { return }
+        access = DiskAccess.full()
+        running = Set(AppWatch.running().map(\.id))
+        tick()
+        refreshPrograms()
+        lookAtUse()
+        guard let r = report else { return scan() }
+        if access && r.partial == true { return scan() }
+        // Measuring reads a million files. On battery a person decides when to do it again.
+        if Date().timeIntervalSince(r.at) > 86400 && !power.onBattery { scan() }
+    }
+
+    func scan() {
+        guard progress == nil, !demo else { return }
+        progress = 0
+        let first = report == nil
+        let full = access, w = Scanner.walker(full: full), kept = kept, used = max(1, Volume.now().total - Volume.now().free)
+        walker = w
+        Task {
+            let watch = Task { while !Task.isCancelled { try? await Task.sleep(for: .milliseconds(400)); progress = min(0.97, Double(w.bytesSoFar) / Double(used)) } }
+            let around = await Task.detached { AppWatch.surroundings() }.value
+            if first {
+                var r = await Task.detached { Scanner.report(Scanner.quick(), around, kept: kept) }.value
+                r.partial = true; r.parts = []
+                take(r)
+            }
+            var r = await Task.detached(priority: .utility) { Scanner.report(w, around, kept: kept) }.value
+            r.partial = !full
+            watch.cancel()
+            walker = nil; progress = nil
+            take(r)
+            if let data = try? JSONEncoder().encode(r) { try? data.write(to: reportFile, options: .atomic) }
+        }
+    }
+
+    private func take(_ r: DiskReport) {
+        // What a person unticked stays unticked; something new follows its rule
+        let known = Set(report?.items.map(\.id) ?? [])
+        ticked = Set(r.items.filter { known.contains($0.id) ? ticked.contains($0.id) : $0.ticked }.map(\.id))
+        report = r
+        running = Set(AppWatch.running().map(\.id))
+        changed()
+    }
+
+    func toggle(_ item: DiskItem) { if ticked.contains(item.id) { ticked.remove(item.id) } else { ticked.insert(item.id) } }
+
+    /// The pin: keep it from now on, or let it go again
+    func pin(_ item: DiskItem) {
+        guard let i = report?.items.firstIndex(where: { $0.id == item.id }) else { return }
+        if item.tier == .keep { kept.remove(item.id); report!.items[i].tier = .safe } else { kept.insert(item.id); report!.items[i].tier = .keep; ticked.remove(item.id) }
+    }
+
+    func clean(_ items: [DiskItem]) {
+        confirming = false
+        guard cleaning == nil, !items.isEmpty else { return }
+        if demo { Demo.clean(self, items); return }
+        cleaning = items[0].title
+        Task {
+            let summary = await Task.detached {
+                Cleaner(running: { Set(AppWatch.running().map(\.id)) }).clean(items) { item in Task { @MainActor in self.cleaning = item.title } }
+            }.value
+            cleaning = nil
+            outcome = summary
+            let gone = Set(summary.results.filter(\.ok).map(\.id))
+            report?.items.removeAll { gone.contains($0.id) }
+            report?.free = summary.freeAfter
+            changed()
+            scan()
+        }
+    }
+
+    func reveal(_ paths: [String]) { NSWorkspace.shared.activateFileViewerSelecting(paths.prefix(30).map { URL(fileURLWithPath: $0) }) }
+    func quit(_ item: DiskItem) {
+        for a in NSWorkspace.shared.runningApplications where item.closeFirst.contains(a.bundleIdentifier ?? "") { a.terminate() }
+        Task { try? await Task.sleep(for: .seconds(2)); running = Set(AppWatch.running().map(\.id)) }
+    }
+    func askForAccess() { NSWorkspace.shared.open(DiskAccess.settings) }
+
+    // MARK: awake
+
+    /// On because Hub turned it on and the loop is watching
+    var lidOn: Bool { power.sleepDisabled && (demo || LidAwake.currentFlag() != nil) }
+    /// On, but nobody will turn it off again
+    var lidStray: Bool { power.sleepDisabled && !lidOn && awakeStep != .asking }
+    private var options: LidAwake.Options { .init(hours: hours, batteryFloor: floor) }
+    private func flagUntil() -> Date? { LidAwake.currentFlag().flatMap { try? String(contentsOf: $0, encoding: .utf8) }.flatMap(LidAwake.readFlag)?.until }
+
+    func setLid(_ on: Bool) {
+        awakeNote = nil
+        if demo { power.sleepDisabled = on; until = on && hours > 0 ? Date(timeIntervalSinceNow: hours * 3600) : nil; changed(); return }
+        guard awakeStep != .asking else { return }
+        if !on, lidOn {
+            LidAwake.turnOff()
+            awakeStep = .idle
+            Task { for _ in 0..<12 where power.sleepDisabled { try? await Task.sleep(for: .milliseconds(500)); tick() } }
+            return
+        }
+        awakeStep = .asking
+        let o = options
+        Task {
+            let failure = await Task.detached { on ? LidAwake.turnOn(o) : LidAwake.forceOff() }.value
+            switch failure {
+            case nil, .cancelled: awakeStep = .idle
+            case .failed(let why): awakeStep = .failed(why)
+            case .didNotHold: awakeStep = .failed(t("macOS가 설정을 바로 되돌렸습니다. 이 맥에서는 덮개를 덮으면 잠듭니다.", "macOS put the setting back at once. This Mac will sleep when the lid closes."))
+            }
+            until = flagUntil()
+            tick()
+        }
+    }
+
+    func setScreen(_ on: Bool) { if demo { screenOn = on } else { screen.set(on); screenOn = screen.on }; changed() }
+
+    private func tick() {
+        let was = power.sleepDisabled
+        power = PowerState.read()
+        if was != power.sleepDisabled { until = flagUntil(); changed() }
+        // The lid is shut and the Mac stays up: the screen behind it may rest
+        if power.lidClosed, !lidWasClosed, lidOn, darkOnClose { Task.detached { _ = Shell.run("/usr/bin/pmset", ["displaysleepnow"], timeout: 5) } }
+        lidWasClosed = power.lidClosed
+    }
+
+    private func tenMinutes() {
+        tick()
+        changed()
+        guard bankWatch, !banksOff.isEmpty, bankUntil.map({ $0 < Date() }) ?? true else { return }
+        let off = banksOff
+        Task {
+            let back = await Task.detached(priority: .background) { Banks.read().filter { $0.running && off.contains($0.id) } }.value
+            guard !back.isEmpty else { return }
+            notify(t("은행 보안 프로그램이 다시 켜졌습니다", "A bank security program is running again"), back.map(\.program.name).joined(separator: ", "))
+        }
+    }
+
+    private func askToNotify() { if !demo { UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) { _, _ in } } }
+    private func notify(_ title: String, _ text: String) {
+        let c = UNMutableNotificationContent(); c.title = title; c.body = text
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "banks", content: c, trigger: nil))
+    }
+
+    // MARK: battery
+
+    func lookAtUse() {
+        guard !lookingAtUse, !demo else { return }
+        lookingAtUse = true
+        Task {
+            let (apps, banks) = await Task.detached { let u = Programs.use(); return (u.apps, Banks.read(u.all)) }.value
+            uses = apps; self.banks = banks; usesAt = Date(); lookingAtUse = false
+        }
+    }
+    func close(_ u: ProgramUse) {
+        if demo { uses.removeAll { $0.id == u.id }; return }
+        guard Known.closable(u) else { return }
+        let apps = NSWorkspace.shared.runningApplications.filter { $0.bundleURL?.path == u.path }
+        if apps.isEmpty { u.pids.forEach { kill($0, SIGTERM) } } else { apps.forEach { $0.terminate() } }
+        Task { try? await Task.sleep(for: .seconds(2)); lookAtUse() }
+    }
+    func setBanks(_ which: [BankState], _ on: Bool, minutes: Int? = nil) {
+        guard bankStep != .asking, !which.isEmpty else { return }
+        if demo { for b in which { if let i = banks.firstIndex(where: { $0.id == b.id }) { banks[i].pids = on ? [1] : []; banks[i].atStart = on && minutes == nil } }; bankUntil = minutes.map { Date(timeIntervalSinceNow: Double($0) * 60) }; return }
+        bankStep = .asking
+        let programs = which.map(\.program)
+        Task {
+            let failure = await Task.detached { Banks.set(programs, on: on, minutes: minutes) }.value
+            switch failure {
+            case nil:
+                bankStep = .idle
+                if bankWatch { askToNotify() }
+                if on && minutes == nil { banksOff.subtract(programs.map(\.id)) } else { banksOff.formUnion(programs.map(\.id)) }
+                bankUntil = on ? minutes.map { Date(timeIntervalSinceNow: Double($0) * 60) } : nil
+            case .cancelled, .didNotHold: bankStep = .idle
+            case .failed(let why): bankStep = .failed(why)
+            }
+            try? await Task.sleep(for: .seconds(1))
+            lookAtUse()
+        }
+    }
+
+    // MARK: programs
+
+    func refreshPrograms() {
+        if demo { return }
+        Task {
+            let (jobs, tools, on, apps) = await Task.detached {
+                let found = Tools.read()
+                let on = Dictionary(uniqueKeysWithValues: found.tools.compactMap { tool in Tools.isOn(tool).map { (tool.id, $0) } })
+                return (Jobs.withState(Jobs.read()), found, on, AppWatch.barApps())
+            }.value
+            self.jobs = jobs; self.tools = tools.tools; toolProblems = tools.problems; toolOn = on; barApps = apps
+        }
+    }
+
+    func setBarApp(_ app: BarApp, _ on: Bool) {
+        if demo { if let i = barApps.firstIndex(of: app) { barApps[i].running = on }; return }
+        if on {
+            let c = NSWorkspace.OpenConfiguration(); c.activates = false
+            NSWorkspace.shared.openApplication(at: app.url, configuration: c)
+        } else { for a in NSWorkspace.shared.runningApplications where a.bundleIdentifier == app.id { a.terminate() } }
+        later()
+    }
+    func setJob(_ job: Job, _ on: Bool) { act { on ? Jobs.turnOn(job) : Jobs.turnOff(job) } }
+    func runJob(_ job: Job) { act { Jobs.runNow(job) } }
+    func setTool(_ tool: Tool, _ on: Bool) { if let c = on ? tool.start : tool.stop { act { Tools.run(c) } } }
+    func open(_ text: String) {
+        let s = Tool.expand(text)
+        if let url = s.hasPrefix("/") ? URL(fileURLWithPath: s) : URL(string: s) { NSWorkspace.shared.open(url) }
+    }
+    private func act(_ work: @escaping @Sendable () -> ShellResult) {
+        if demo { return }
+        programNote = nil
+        Task {
+            let r = await Task.detached { work() }.value
+            if !r.ok { programNote = (r.err.isEmpty ? r.out : r.err).trimmingCharacters(in: .whitespacesAndNewlines) }
+            later()
+        }
+    }
+    private func later() { Task { try? await Task.sleep(for: .milliseconds(900)); refreshPrograms() } }
+
+    // MARK: settings
+
+    func setLogin(_ on: Bool) {
+        if demo { atLogin = on; return }
+        do { on ? try SMAppService.mainApp.register() : try SMAppService.mainApp.unregister() } catch { programNote = error.localizedDescription }
+        atLogin = SMAppService.mainApp.status == .enabled
+    }
+    /// macOS changed since everything was last tried
+    var systemChanged: Bool { checkedSystem != nil && checkedSystem != SelfCheck.system }
+    func check() {
+        guard !checking else { return }
+        checking = true
+        Task {
+            checks = await Task.detached { SelfCheck.run() }.value
+            checking = false
+            checkedSystem = SelfCheck.system
+        }
+    }
+}
+
+extension AppWatch {
+    /// Programs whose only home is the menu bar. One that is not running stays on the list, so it can be brought back.
+    static func barApps() -> [BarApp] {
+        let fm = FileManager.default, me = Bundle.main.bundleIdentifier
+        let running = NSWorkspace.shared.runningApplications
+        var found: [String: BarApp] = [:]
+        for folder in ["/Applications", HubPaths.home + "/Applications", HubPaths.home + "/Downloads"] {
+            for name in (try? fm.contentsOfDirectory(atPath: folder)) ?? [] where name.hasSuffix(".app") {
+                let url = URL(fileURLWithPath: folder + "/" + name)
+                guard let info = Bundle(url: url)?.infoDictionary, let id = info["CFBundleIdentifier"] as? String, id != me, found[id] == nil else { continue }
+                let app = running.first { $0.bundleIdentifier == id }
+                let only = (info["LSUIElement"] as? Bool) ?? ((info["LSUIElement"] as? String).map { $0 == "1" || $0 == "YES" } ?? false)
+                if only || app?.activationPolicy == .accessory { found[id] = BarApp(id: id, name: name.replacingOccurrences(of: ".app", with: ""), url: url, running: app != nil) }
+            }
+        }
+        return found.values.sorted { ($0.running ? 0 : 1, $0.name.lowercased()) < ($1.running ? 0 : 1, $1.name.lowercased()) }
+    }
+}

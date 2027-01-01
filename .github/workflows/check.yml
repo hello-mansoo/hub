@@ -1,0 +1,44 @@
+# Builds and tries Hub on the macOS in use and on the next one. Runs on GitHub's machines, free for a public repository.
+name: Check
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { macos: "26", runner: macos-26 }
+          - { macos: "27", runner: xcode-27 }
+    name: macOS ${{ matrix.macos }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: sw_vers
+      - name: Tests
+        run: ./scripts/test.sh
+      - name: Build and sign the app
+        run: ./scripts/build.sh
+      - name: Self check
+        run: dist/Hub.app/Contents/MacOS/Hub --check --strict
+      - name: The icon, the panel and the window, clicked with a real mouse event
+        run: dist/Hub.app/Contents/MacOS/Hub --try --mouse
+      - name: The lid setting, with the real pmset
+        if: always()
+        run: ./scripts/try-lid.sh
+      - name: Bank programs off and on, with the real launchctl
+        if: always()
+        run: ./scripts/try-banks.sh
+      - name: Pictures of every screen
+        if: always()
+        run: dist/Hub.app/Contents/MacOS/Hub --film pictures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "screens-macos-${{ matrix.macos }}", path: pictures, if-no-files-found: ignore }
