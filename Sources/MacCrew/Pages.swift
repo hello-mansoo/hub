@@ -299,7 +299,7 @@ struct SettingsPage: View {
                         else { Button(model.updateStep == .looking ? t("확인 중", "Looking") : t("확인하기", "Look now")) { model.lookForNew(asked: true) }.buttonStyle(QuietButton()).disabled(model.updateStep == .looking) }
                     }
                     Line()
-                    Row(title: t("새 버전이 나오면 알려 주기", "Tell me about new versions"), note: t("앱을 열 때 하루에 한 번만 GitHub에서 버전 번호를 읽습니다", "Reads the version number on GitHub when you open the app, at most once a day"), icon: "bell") { Switch(on: model.tellNew, name: t("새 버전이 나오면 알려 주기", "Tell me about new versions")) { model.tellNew = $0 } }
+                    Row(title: t("새 버전이 나오면 알려 주기", "Tell me about new versions"), note: t("한 시간에 한 번 GitHub에서 버전 번호만 읽습니다", "Reads nothing but the version number on GitHub, once an hour"), icon: "bell") { Switch(on: model.tellNew, name: t("새 버전이 나오면 알려 주기", "Tell me about new versions")) { model.tellNew = $0 } }
                 }
             }
             HStack { Text(t("macOS 업데이트 뒤 점검", "After a macOS update")).font(UI.title).foregroundStyle(UI.text); Spacer()

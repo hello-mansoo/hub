@@ -80,7 +80,7 @@ public sealed class Shell
         Tray.Clicked += TogglePanel; Tray.MenuAsked += ShowMenu; Tray.ShowAsked += ShowWindow; Tray.QuitAsked += Quit;
         Tray.TenMinutes += model.TenMinutes; Tray.PowerChanged += model.PowerChanged; Tray.Ending += model.Ending;
         Tray.ThemeChanged += () => { UI.Dark = UI.AppsDark; Window?.Retheme(); Panel?.Retheme(); DrawIcon(); };
-        model.IconChanged += DrawIcon; model.Tell = Tray.Tell;
+        model.IconChanged += DrawIcon; model.Tell = Tray.Tell; model.Watched = () => Window is { IsVisible: true } || Panel is { IsVisible: true };
         DrawIcon();
     }
 

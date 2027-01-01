@@ -196,7 +196,7 @@ public static class Pages
             UI.Row(T("로그인할 때 열기", "Open at login"), T("창 없이 작업 표시줄에서 시작합니다", "Starts in the taskbar, without a window"), "\uE7E8", UI.Switch(m.AtLogin, T("로그인할 때 열기", "Open at login"), m.SetLogin)), Rule(),
             UI.Row(T("언어", "Language"), null, "\uE774", Segments(new[] { (false, "한국어"), (true, "English") }, Words.English, m.SetEnglish)), Rule(),
             NewVersions(m), Rule(),
-            UI.Row(T("새 버전이 나오면 알려 주기", "Tell me about new versions"), T("앱을 열 때 하루에 한 번만 GitHub에서 버전 번호를 읽습니다", "Reads the version number on GitHub when you open the app, at most once a day"), "\uEA8F", UI.Switch(m.Prefs.TellNew, T("새 버전이 나오면 알려 주기", "Tell me about new versions"), v => m.Set(() => m.Prefs.TellNew = v))));
+            UI.Row(T("새 버전이 나오면 알려 주기", "Tell me about new versions"), T("한 시간에 한 번 GitHub에서 버전 번호만 읽습니다", "Reads nothing but the version number on GitHub, once an hour"), "\uEA8F", UI.Switch(m.Prefs.TellNew, T("새 버전이 나오면 알려 주기", "Tell me about new versions"), v => m.Set(() => m.Prefs.TellNew = v))));
         var checks = Column(0, Text(T("WinCrew가 쓰는 시스템 기능을 하나씩 실제로 해 봅니다.", "Tries each part of Windows that WinCrew uses."), Caption, false, "muted"));
         foreach (var c in m.Checks)
         {

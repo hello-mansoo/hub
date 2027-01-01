@@ -2,8 +2,9 @@ import AppKit
 import Combine
 import MacCrewCore
 import SwiftUI
+import UserNotifications
 
-@MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindowDelegate {
+@MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindowDelegate, UNUserNotificationCenterDelegate {
     let model: Model
     private var item: NSStatusItem?
     private let popover = NSPopover()
@@ -26,6 +27,8 @@ import SwiftUI
         host.sizingOptions = .preferredContentSize
         popover.contentViewController = host
         model.changed = { [weak self] in self?.drawIcon() }
+        model.watched = { [weak self] in self?.popover.isShown == true || self?.window?.isVisible == true }
+        if !model.demo { UNUserNotificationCenter.current().delegate = self }
         drawIcon()
         if CommandLine.arguments.contains("--updated") { model.updateStep = .updated }
         // Opened by macOS at login: stay in the menu bar. Opened by a person: show the window, icon or no icon.
@@ -93,6 +96,11 @@ import SwiftUI
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool { showWindow(); return true }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
     func applicationWillTerminate(_ n: Notification) { if !model.demo { LidAwake.turnOff() } }
+
+    /// A click on a message opens the window
+    nonisolated func userNotificationCenter(_ c: UNUserNotificationCenter, didReceive r: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
+        DispatchQueue.main.async { MainActor.assumeIsolated { self.showWindow() } }; done()
+    }
 
     // MARK: menu bar
 

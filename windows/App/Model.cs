@@ -23,7 +23,8 @@ public sealed class Prefs
     public string? CheckedSystem { get; set; }
     /// <summary>The newest version, as of the last look</summary>
     public string? Newest { get; set; }
-    public DateTime? LookedForNew { get; set; }
+    /// <summary>The version the person was told about</summary>
+    public string? ToldNew { get; set; }
     public bool TellNew { get; set; } = true;
     /// <summary>Say so when a program that was turned off runs again</summary>
     public bool Watch { get; set; } = true;
@@ -80,6 +81,9 @@ public sealed class Model
     public enum UpdateStep { Idle, Looking, Current, Fetching, Failed, Updated }
     public UpdateStep Updating;
     public string? UpdateProblem;
+    DateTime? triedForNew;
+    /// <summary>Is a window or the panel open?</summary>
+    public Func<bool> Watched = () => false;
     // settings
     public bool AtLogin, Checking;
     public List<Check> Checks = new();
@@ -281,7 +285,7 @@ public sealed class Model
     /// <summary>The only clock WinCrew has. Windows joins it with others, and it takes a few milliseconds.</summary>
     public async void TenMinutes()
     {
-        Tick(); IconChanged?.Invoke();
+        Tick(); IconChanged?.Invoke(); LookForNew();
         if (!Prefs.Watch || Prefs.TurnedOff.Count == 0) return;
         var off = Prefs.TurnedOff.ToList(); var visiting = Visits.Where(v => v.Value > DateTime.UtcNow).Select(v => v.Key).ToList();
         var back = await Task.Run(() => Crew.Programs.Read().Select(p => p.Path).Where(p => off.Contains(p, StringComparer.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).Select(p => (Path: p, About: Crew.Programs.Describe(p))).Where(x => !visiting.Contains(Crew.Programs.Key(x.Path, x.About))).ToList());
@@ -388,15 +392,25 @@ public sealed class Model
     // ------------------------------------------------------------ new versions
 
     public string? Newer => Prefs.Newest is { } v && Updates.Newer(v, Shared.Version) ? v : null;
-    /// <summary>Asked by the person, or because WinCrew was opened: then at most once a day, and silent when there is no network</summary>
+    /// <summary>Asked by the person; or because WinCrew was opened or its clock came round: then at most once an hour, and silent when there is no network</summary>
     public async void LookForNew(bool asked = false)
     {
         if (Demo || Updating is UpdateStep.Looking or UpdateStep.Fetching) return;
-        if (!asked && (!Prefs.TellNew || Prefs.LookedForNew is { } t && Math.Abs((DateTime.UtcNow - t).TotalDays) < 1)) return;
+        if (!asked && (!Prefs.TellNew || Updates.Soon(triedForNew, DateTime.UtcNow))) return;
+        triedForNew = DateTime.UtcNow;
         var was = Updating; Updating = UpdateStep.Looking; if (asked) Draw();
-        try { Prefs.Newest = (await Task.Run(Updates.Latest)).Version; Prefs.LookedForNew = DateTime.UtcNow; Save(); Updating = was == UpdateStep.Updated ? was : asked && Newer == null ? UpdateStep.Current : UpdateStep.Idle; }
+        try { Prefs.Newest = (await Task.Run(Updates.Latest)).Version; Save(); Updating = was == UpdateStep.Updated ? was : asked && Newer == null ? UpdateStep.Current : UpdateStep.Idle; if (!asked) SayNew(); }
         catch (Exception x) { Updating = asked ? UpdateStep.Failed : was; if (asked) UpdateProblem = x.Message; }
         Draw();
+        // The network brought parts of Windows into memory that are of no use for the next hour
+        if (!Watched()) Native.Trim();
+    }
+    /// <summary>Once for each version, and only when nobody is looking at WinCrew: on its screens there is a note already</summary>
+    void SayNew()
+    {
+        if (Newer is not { } v || Prefs.ToldNew == v) return;
+        Prefs.ToldNew = v; Save();
+        if (!Watched()) Tell(T($"새 버전이 나왔습니다: {v}", $"A new version is out: {v}"), T("눌러서 열고 ‘업데이트’를 누르세요", "Click to open it, then press Update"));
     }
     public void ShowChanges(string v) { if (!Demo) Go(Updates.Changes(v)); }
     public async void Update()

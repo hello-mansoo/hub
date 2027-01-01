@@ -1,8 +1,8 @@
 import Foundation
 import Security
 
-/// A newer MacCrew: looked for on the page of this project, and put in the place of this one. Nothing is sent, and no clock runs for it: the number of the
-/// newest version is read when somebody opens MacCrew, at most once a day. What was fetched is used only if it carries the signature of the one that runs.
+/// A newer MacCrew: looked for on the page of this project, and put in the place of this one. Nothing is sent. The number of the
+/// newest version is read once an hour, by the clock that looks at the free space every ten minutes anyway, and when somebody opens MacCrew. What was fetched is used only if it carries the signature of the one that runs.
 public enum Updates {
     public struct Problem: LocalizedError { public let words: Words; public var errorDescription: String? { words.text } }
 
@@ -11,6 +11,9 @@ public enum Updates {
     /// The version that runs
     public static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? Shared.version
     public static func changes(_ v: String) -> String { Shared.page + "/releases/tag/v" + v }
+
+    /// The last look was less than an hour ago. The clock comes a little early or late, so a minute less is an hour too.
+    public static func soon(since last: Date?, now: Date = Date()) -> Bool { last.map { (0..<3540).contains(now.timeIntervalSince($0)) } ?? false }
 
     static func numbers(_ v: String) -> [Int]? { v.range(of: "^[0-9]{1,5}([.][0-9]{1,5}){2}$", options: .regularExpression) == nil ? nil : v.split(separator: ".").compactMap { Int($0) } }
     public static func newer(_ a: String, than b: String) -> Bool { numbers(a).flatMap { x in numbers(b).map { $0.lexicographicallyPrecedes(x) } } ?? false }

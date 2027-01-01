@@ -226,7 +226,7 @@ Useful from a terminal, all read-only: `--scan`, `--battery`, `--check`. The pro
 
 ## It should not drain the battery either
 
-Neither app polls. The system tells them when the lid or the power source changes. One timer runs every ten minutes, and the system may shift it to run together with others.
+Neither app polls. The system tells them when the lid or the power source changes. One timer runs every ten minutes, and the system may shift it to run together with others. Every sixth time it also reads the number of the newest version from GitHub: about 0.05 s of CPU. A computer that sleeps is not woken for it.
 
 | | Left alone | Memory | Download |
 |---|---|---|---|

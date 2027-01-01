@@ -59,7 +59,7 @@ To read the exact scripts on the Mac: `MacCrew --lid-script /tmp/flag 1` and `Ma
 
 ### New versions
 
-- When you open the app, at most once a day, it reads one small file of this project on GitHub, `update.txt`, for the number of the newest version. GitHub sees what it sees of every visitor: your internet address, and on the Mac the version of the app. **Settings and check › Tell me about new versions** turns this off. Then the app uses the network only when you press a button for it.
+- Once an hour, and when you open the app after that hour, it reads one small file of this project on GitHub, `update.txt`, for the number of the newest version. GitHub sees what it sees of every visitor: your internet address, and on the Mac the version of the app. **Settings and check › Tell me about new versions** turns this off. Then the app uses the network only when you press a button for it.
 - Nothing is fetched or replaced until you press **Update**.
 - What was fetched must be signed like the one you have. On the Mac that is the signature of the app, the same one its permissions hang on. On Windows `update.txt` holds a signature of `WinCrew.exe`, and the key to check it is in the app ([`Updates.swift`](../Sources/MacCrewCore/Updates.swift), [`Updates.cs`](../windows/Core/Updates.cs)). Both private keys are on the owner's Mac only, so somebody who got into the GitHub account could still not hand you another program this way. An older version under a newer name is refused too.
 

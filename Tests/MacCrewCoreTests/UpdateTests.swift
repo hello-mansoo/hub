@@ -8,6 +8,11 @@ import Testing
         #expect(Updates.newer("1.10.0", than: "1.9.9")); #expect(Updates.newer("2.0.0", than: "1.99.99"))
         for v in ["1.4.0", "1.3.9", "0.9.9", "1.5", "v1.5.0", "1.5.0/../..", "", "1.5.0-beta", "-1.5.0"] { #expect(!Updates.newer(v, than: "1.4.0"), "\(v)") }
     }
+    @Test func itLooksOnceAnHour() {
+        let t = Date(timeIntervalSince1970: 1_800_000_000)
+        #expect(!Updates.soon(since: nil, now: t)); #expect(Updates.soon(since: t, now: t)); #expect(Updates.soon(since: t, now: t + 3000)); #expect(!Updates.soon(since: t, now: t + 3595))
+        #expect(!Updates.soon(since: t + 86400, now: t), "the clock of the Mac was set back")
+    }
     /// What scripts/try-update.sh does with two whole MacCrews, here with a tiny app
     @Test func anAppOfSomebodyElseIsRefused() throws {
         func rule(_ s: String) -> SecRequirement { var r: SecRequirement?; SecRequirementCreateWithString(s as CFString, [], &r); return r! }

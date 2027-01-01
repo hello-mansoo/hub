@@ -21,21 +21,29 @@ if [ "$(uname)" = Darwin ]; then
   codesign --force --options runtime --identifier com.mansoo.hub --sign - "$T/new/MacCrew.app" 2>/dev/null; pack
   say "one that somebody else signed is refused" '! "$APP/Contents/MacOS/MacCrew" --update && [ "$(version)" = 0.0.1 ]'
   ./scripts/sign.sh "$T/new/MacCrew.app" 2>/dev/null; pack
-  defaults delete com.mansoo.hub lookedForNew 2>/dev/null; defaults delete com.mansoo.hub newest 2>/dev/null; defaults write com.mansoo.hub english -bool true
+  defaults delete com.mansoo.hub newest 2>/dev/null; defaults write com.mansoo.hub english -bool true
   open "$APP"
-  press() { osascript -e 'tell application "System Events" to tell (first process whose bundle identifier is "com.mansoo.hub")
-    repeat with e in (get entire contents of window 1)
-      try
-        if role of e is "AXButton" and (name of e is "Update" or description of e is "Update") then
-          '"$1"'
-          return "yes"
-        end if
-      end try
-    end repeat
-  end tell
-  return "no"' 2>&1; }
-  say "opening it finds the newer one" 'wait_for "[ \"\$(press \"\")\" = yes ]"'; screencapture -x "$OUT/update-offer.png"
-  OLD=$(pgrep -f "^$APP/Contents/MacOS/MacCrew"); press "click e" >/dev/null
+  # Presses a button by its name, the way a screen reader does. Without "press" it only says whether the button is there.
+  cat > "$T/press.swift" <<'SWIFT'
+import AppKit
+let name = CommandLine.arguments[1], press = CommandLine.arguments.contains("press"); var seen: [String] = []
+func read(_ e: AXUIElement, _ a: String) -> AnyObject? { var v: AnyObject?; return AXUIElementCopyAttributeValue(e, a as CFString, &v) == .success ? v : nil }
+func find(_ e: AXUIElement, _ depth: Int = 0) -> AXUIElement? {
+    let children = read(e, kAXChildrenAttribute) as? [AXUIElement] ?? []
+    if read(e, kAXRoleAttribute) as? String == kAXButtonRole {
+        let words = ([e] + children).flatMap { x in [kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute].compactMap { read(x, $0) as? String } }
+        seen.append(words.joined(separator: "/")); if words.contains(name) { return e }
+    }
+    if depth < 40 { for c in children { if let f = find(c, depth + 1) { return f } } }
+    return nil
+}
+guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: "com.mansoo.hub").first else { print("not running"); exit(1) }
+guard let b = (read(AXUIElementCreateApplication(app.processIdentifier), kAXWindowsAttribute) as? [AXUIElement] ?? []).lazy.compactMap({ find($0) }).first else { print("trusted: \(AXIsProcessTrusted()), buttons: \(seen)"); exit(1) }
+if press { exit(AXUIElementPerformAction(b, kAXPressAction as CFString) == .success ? 0 : 1) }
+SWIFT
+  swiftc "$T/press.swift" -o "$T/press"
+  say "opening it finds the newer one" 'wait_for "\"$T/press\" Update >/dev/null" || { "$T/press" Update; false; }'; screencapture -x "$OUT/update-offer.png"
+  OLD=$(pgrep -f "^$APP/Contents/MacOS/MacCrew"); "$T/press" Update press
   say "pressing Update replaces it" 'wait_for "[ \"\$(version)\" = 9.9.9 ]" && codesign --verify --strict "$APP"'
   say "and the new one opens, one of them" 'wait_for "! kill -0 $OLD 2>/dev/null && [ \"\$(pgrep -f \"^$APP/Contents/MacOS/MacCrew\" | wc -l)\" -eq 1 ]"'; sleep 3; screencapture -x "$OUT/updated.png"
   say "nothing is left behind" '[ -z "$(ls -d /Applications/.MacCrew* "${TMPDIR:-/tmp}"/MacCrew-update* 2>/dev/null)" ]'

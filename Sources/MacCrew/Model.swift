@@ -76,6 +76,8 @@ struct BarApp: Identifiable, Equatable {
 
     /// The menu bar icon follows
     var changed: () -> Void = {}
+    /// Is a window or the panel open?
+    var watched: () -> Bool = { false }
     let demo: Bool
     private let store: UserDefaults
     private let screen = ScreenAwake()
@@ -83,6 +85,7 @@ struct BarApp: Identifiable, Equatable {
     private var events: PowerEvents?
     private var slow: Timer?
     private var lidWasClosed = false
+    private var triedForNew: Date?
     private var reportFile: URL { CrewPaths.support.appendingPathComponent("report.json") }
 
     init(demo: Bool = false) {
@@ -275,6 +278,7 @@ struct BarApp: Identifiable, Equatable {
     private func tenMinutes() {
         tick()
         changed()
+        lookForNew()
         guard bankWatch, !banksOff.isEmpty, bankUntil.map({ $0 < Date() }) ?? true else { return }
         let off = banksOff
         Task {
@@ -285,9 +289,9 @@ struct BarApp: Identifiable, Equatable {
     }
 
     private func askToNotify() { if !demo { UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) { _, _ in } } }
-    private func notify(_ title: String, _ text: String) {
+    private func notify(_ title: String, _ text: String, as id: String = "banks") {
         let c = UNMutableNotificationContent(); c.title = title; c.body = text
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "banks", content: c, trigger: nil))
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: c, trigger: nil))
     }
 
     // MARK: battery
@@ -379,15 +383,25 @@ struct BarApp: Identifiable, Equatable {
     // MARK: new versions
 
     var newer: String? { newest.flatMap { Updates.newer($0, than: Updates.version) ? $0 : nil } }
-    /// Asked by the person, or because MacCrew was opened: then at most once a day, and silent when there is no network
+    /// Asked by the person; or because MacCrew was opened or its clock came round: then at most once an hour, and silent when there is no network
     func lookForNew(asked: Bool = false) {
         guard !demo, updateStep != .looking, updateStep != .fetching else { return }
-        if !asked && (!tellNew || Date().timeIntervalSince(store.object(forKey: "lookedForNew") as? Date ?? .distantPast) < 86400) { return }
+        if !asked && (!tellNew || Updates.soon(since: triedForNew)) { return }
+        triedForNew = Date()
         let was = updateStep
         updateStep = .looking
         Task {
-            do { newest = try await Updates.latest(); store.set(Date(), forKey: "lookedForNew"); updateStep = was == .updated ? was : asked && newer == nil ? .current : .idle }
+            do { newest = try await Updates.latest(); updateStep = was == .updated ? was : asked && newer == nil ? .current : .idle; if !asked { sayNew() } }
             catch { updateStep = asked ? .failed(error.localizedDescription) : was }
+        }
+    }
+    /// Once for each version, and only when nobody is looking at MacCrew: on its screens there is a note already
+    private func sayNew() {
+        guard let v = newer, store.string(forKey: "toldNew") != v else { return }
+        store.set(v, forKey: "toldNew")
+        guard !watched() else { return }
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) { _, _ in
+            DispatchQueue.main.async { self.notify(t("새 버전이 나왔습니다: \(v)", "A new version is out: \(v)"), t("눌러서 열고 ‘업데이트’를 누르세요", "Click to open it, then press Update"), as: "update") }
         }
     }
     func showChanges(_ v: String) { if !demo { NSWorkspace.shared.open(URL(string: Updates.changes(v))!) } }

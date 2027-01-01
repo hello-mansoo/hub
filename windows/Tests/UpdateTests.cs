@@ -13,6 +13,13 @@ public class UpdateTests
         foreach (string v in new[] { "1.4.0", "1.3.9", "0.9.9", "1.5", "v1.5.0", "1.5.0/../..", "", "1.5.0-beta", "-1.5.0" }) Assert.False(Updates.Newer(v, "1.4.0"), v);
     }
 
+    [Fact] public void ItLooksOnceAnHour()
+    {
+        var t = new DateTime(2027, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+        Assert.False(Updates.Soon(null, t)); Assert.True(Updates.Soon(t, t)); Assert.True(Updates.Soon(t, t.AddSeconds(3000))); Assert.False(Updates.Soon(t, t.AddSeconds(3595)));
+        Assert.False(Updates.Soon(t.AddDays(1), t));  // the clock of the PC was set back
+    }
+
     /// <summary>A release in a folder, signed with a key made for the test</summary>
     [Fact] public void OnlyWhatTheKeyOfTheReleasesSignedIsUsed()
     {

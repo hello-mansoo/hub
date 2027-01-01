@@ -9,8 +9,8 @@ using System.Text.RegularExpressions;
 
 namespace Crew;
 
-/// <summary>A newer WinCrew: looked for on the page of this project, and put in the place of this one. Nothing is sent, and no clock runs for it: the number of
-/// the newest version is read when somebody opens WinCrew, at most once a day. What was fetched is started only if it carries the signature made with the key
+/// <summary>A newer WinCrew: looked for on the page of this project, and put in the place of this one. Nothing is sent. The number of
+/// the newest version is read once an hour, by the clock that looks at the free space every ten minutes anyway, and when somebody opens WinCrew. What was fetched is started only if it carries the signature made with the key
 /// of the releases. The public half of that key is in this program; the other half is on the owner's Mac only, not on GitHub.</summary>
 public static class Updates
 {
@@ -20,6 +20,9 @@ public static class Updates
     public static string Page = Shared.Page, Key = Shared.UpdateKey;
     public static string Changes(string v) => Shared.Page + "/releases/tag/v" + v;
     static string Folder => Paths.Support + @"\update";
+
+    /// <summary>The last look was less than an hour ago. The clock comes a little early or late, so a minute less is an hour too.</summary>
+    public static bool Soon(DateTime? last, DateTime now) => last is { } t && (now - t).TotalSeconds is >= 0 and < 3540;
 
     static Version? Numbers(string v) => Regex.IsMatch(v, "^[0-9]{1,5}([.][0-9]{1,5}){2}$") ? new Version(v) : null;
     public static bool Newer(string a, string than) => Numbers(a) is { } x && Numbers(than) is { } y && x > y;
