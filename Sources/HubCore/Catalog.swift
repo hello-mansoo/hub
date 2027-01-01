@@ -173,21 +173,24 @@ public enum Catalog {
         let files = w.bigFiles.filter { $0.bytes >= 500_000_000 }
         // A folder that is large by its many files: the innermost one, so that a whole part of somebody's life is never one tick.
         // One that is large by a few huge files shows those instead.
+        func place(_ path: String) -> (name: String, rest: [String])? {
+            guard path.hasPrefix(s.home + "/") else { return nil }
+            let rest = path.dropFirst(s.home.count + 1).split(separator: "/").map(String.init)
+            return rest.first.flatMap { own[$0] }.map { ($0, rest) }
+        }
         let large = w.sizes.filter { path, t in
-            guard t.bytes >= 1_000_000_000, path.hasPrefix(s.home + "/"), rules.trashRefusal(path) == nil else { return false }
+            guard t.bytes >= 1_000_000_000, place(path) != nil, rules.trashRefusal(path) == nil else { return false }
             return files.filter { $0.path.hasPrefix(path + "/") }.reduce(0) { $0 + $1.bytes } < t.bytes / 2
         }
         let whole = large.keys.filter { path in !large.keys.contains { $0.hasPrefix(path + "/") } }
         for path in whole {
-            let t = large[path]!, rest = path.dropFirst(s.home.count + 1).split(separator: "/").map(String.init), place = own[rest[0]]!
-            items.append(DiskItem(id: "folder:" + path, tier: .review, title: Words(rest.last!), why: Words("폴더 · " + ([place] + rest.dropFirst().dropLast()).joined(separator: " › ") + " · 파일 \(t.files)개", "Folder · " + rest.dropLast().joined(separator: " › ") + " · \(t.files) files"), after: toTrash,
+            guard let t = large[path], let (place, rest) = place(path), let name = rest.last else { continue }
+            items.append(DiskItem(id: "folder:" + path, tier: .review, title: Words(name), why: Words("폴더 · " + ([place] + rest.dropFirst().dropLast()).joined(separator: " › ") + " · 파일 \(t.files)개", "Folder · " + rest.dropLast().joined(separator: " › ") + " · \(t.files) files"), after: toTrash,
                                   bytes: t.bytes, places: [path], action: .trash([path]), busy: s.inUse(path) ? Words("쓰는 중입니다", "In use") : nil, changed: Date(timeIntervalSince1970: Double(t.newest)), ticked: false))
         }
         for f in files {
-            guard f.path.hasPrefix(s.home + "/"), rules.trashRefusal(f.path) == nil, !whole.contains(where: { f.path.hasPrefix($0 + "/") }) else { continue }
-            let rest = f.path.dropFirst(s.home.count + 1).split(separator: "/").map(String.init)
-            guard let place = own[rest[0]] else { continue }
-            items.append(DiskItem(id: "file:" + f.path, tier: .review, title: Words(rest.last!), why: Words(([place] + rest.dropFirst().dropLast()).joined(separator: " › "), rest.dropLast().joined(separator: " › ")), after: toTrash,
+            guard let (place, rest) = place(f.path), let name = rest.last, rules.trashRefusal(f.path) == nil, !whole.contains(where: { f.path.hasPrefix($0 + "/") }) else { continue }
+            items.append(DiskItem(id: "file:" + f.path, tier: .review, title: Words(name), why: Words(([place] + rest.dropFirst().dropLast()).joined(separator: " › "), rest.dropLast().joined(separator: " › ")), after: toTrash,
                                   bytes: f.bytes, places: [f.path], action: .trash([f.path]), busy: s.inUse(f.path) ? Words("쓰는 중입니다", "In use") : nil, changed: Date(timeIntervalSince1970: Double(f.modified)), ticked: false))
         }
         let phone = s.home + "/Library/Application Support/MobileSync"

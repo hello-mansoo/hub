@@ -139,10 +139,10 @@ import Testing
     @Test func offersTheInnermostLargeFolderAndNeverAWholeTopic() {
         var w = TreeWalker.Output(), s = Surroundings(); s.home = "/Users/x"
         func size(_ p: String, _ gb: Double) { var t = TreeWalker.Totals(); t.bytes = Int64(gb * 1e9); t.files = 9; w.sizes["/Users/x/" + p] = t }
-        size("Desktop", 40); size("Desktop/life", 30); size("Desktop/life/photos", 12); size("Desktop/life/papers", 0.4); size("Desktop/films", 9); size("Library/thing", 20); size("work/big", 20)
+        size("Desktop", 40); size("Desktop/life", 30); size("Desktop/life/photos", 12); size("Desktop/life/papers", 0.4); size("Desktop/films", 9); size("Library/thing", 20); size("work/big", 20); size("orca/research-archives/study/2026-01-01", 5)
         w.bigFiles = [.init(path: "/Users/x/Desktop/films/a.mov", bytes: 8_500_000_000, modified: 0)]
         let ids = Set(Catalog.review(w, s).map(\.id))
-        #expect(ids == ["folder:/Users/x/Desktop/life/photos", "file:/Users/x/Desktop/films/a.mov"])
+        #expect(ids == ["folder:/Users/x/Desktop/life/photos", "file:/Users/x/Desktop/films/a.mov", "research:/Users/x/orca/research-archives/study/2026-01-01"])
     }
 
     @Test func theQuickLookFindsTheSameCaches() {
