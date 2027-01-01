@@ -16,7 +16,10 @@ public static class Desk {
         using (var g = Graphics.FromImage(b)) {
             g.CopyFromScreen(all.Location, Point.Empty, all.Size);
             var p = new Pointer(); p.Size = Marshal.SizeOf(p);
-            if (GetCursorInfo(ref p) && p.Flags == 1) using (var c = new Cursor(p.Shape)) c.Draw(g, new Rectangle(p.At.X - c.HotSpot.X, p.At.Y - c.HotSpot.Y, c.Size.Width, c.Size.Height));
+            // A machine without a real mouse hides the pointer: then the usual arrow is drawn where it is
+            if (!GetCursorInfo(ref p)) p.At = Cursor.Position;
+            bool seen = p.Flags == 1 && p.Shape != IntPtr.Zero; var c = seen ? new Cursor(p.Shape) : Cursors.Arrow;
+            c.Draw(g, new Rectangle(p.At.X - c.HotSpot.X, p.At.Y - c.HotSpot.Y, c.Size.Width, c.Size.Height)); if (seen) c.Dispose();
         }
         return b;
     }
@@ -53,7 +56,9 @@ function Find($name, $seconds = 15, $of = "WinCrew", [switch]$Row) {
     $until = (Get-Date).AddSeconds($seconds)
     do {
         foreach ($w in Windows $of) {
-            foreach ($b in $w.FindAll($Tree::Descendants, [System.Windows.Automation.Condition]::TrueCondition)) {
+            # A window that is being drawn again has nothing to say for a moment
+            $all = @(); try { $all = $w.FindAll($Tree::Descendants, [System.Windows.Automation.Condition]::TrueCondition) } catch { }
+            foreach ($b in $all) {
                 try { $c = $b.Current; if ($c.Name -match $name -and $c.IsEnabled -and -not $c.BoundingRectangle.IsEmpty -and $c.ControlType.ProgrammaticName -match "Button|CheckBox|ListItem" -and (-not $Row -or $c.ItemStatus)) { return $b } } catch { }
             }
         }
