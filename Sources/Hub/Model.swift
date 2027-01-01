@@ -89,6 +89,8 @@ struct BarApp: Identifiable, Equatable {
         bankWatch = store.object(forKey: "bankWatch") as? Bool ?? true
         banksOff = Set(store.stringArray(forKey: "banksOff") ?? [])
         if demo { Demo.fill(self); return }
+        // The first start remembers the version, so that the next one is noticed (observers do not run inside init)
+        if checkedSystem == nil { checkedSystem = SelfCheck.system; store.set(checkedSystem, forKey: "checkedSystem") }
         if let data = try? Data(contentsOf: reportFile), let old = try? JSONDecoder().decode(DiskReport.self, from: data) { take(old) }
         atLogin = SMAppService.mainApp.status == .enabled
         tick()
