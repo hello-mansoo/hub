@@ -27,7 +27,7 @@ LAST=$(git describe --tags --abbrev=0 2>/dev/null || true)
 {
   echo "**Mac** (macOS 15 or newer, Apple silicon and Intel): \`MacCrew.dmg\` · **Windows** 10 and 11: \`WinCrew.exe\`"; echo
   echo "Have it already? Press **Update** in the app. New here? [How to install, with pictures](https://github.com/$REPO#install)"; echo
-  if [ -n "$LAST" ]; then git log --format='- %s' "$LAST..HEAD"; else git log --format='- %s' -12; fi
+  if [ -n "$LAST" ]; then git log --format='- %s' "$LAST..HEAD"; else echo "The first version: clean up the disk, see what uses the battery, stay awake, switch programs on and off. [What it does](https://github.com/$REPO#what-it-does)"; fi
   echo; echo '```'; (cd "$OUT" && shasum -a 256 MacCrew.dmg WinCrew.exe); echo '```'
 } > "$NOTES"
 gh release create "v$V" --repo $REPO --target "$SHA" --title "$V" --notes-file "$NOTES" "$OUT/MacCrew.dmg" "$OUT/WinCrew.exe" "$OUT/update.txt"

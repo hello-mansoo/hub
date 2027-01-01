@@ -28,11 +28,14 @@ In the same commit, without being asked:
 - **Reading.** Names, sizes, dates. Never open a file that is measured. Private places go into `Privacy.swift`.
 - **Root.** Only through the password window (Windows: UAC), only for a fixed script or order, with nothing left behind. Everything a script takes from a file a user can write must be checked.
 - **Battery.** Wait for events; no timers under ten minutes, no polling while nothing is on screen.
+- **Nothing without an end.** A file of ours holds a number of lines, a list kept in memory has a limit, a loop that tries again counts. An error while drawing must not draw again for ever (`Brake`).
 - **Windows.** Only what Windows 10 1903 has without a download. No package in `WinCrew.csproj`. Put back every setting that is changed, also after a crash.
 - **macOS 27.** Status item clicks go through the button's own target and action, never an attached menu. Do not read `TCC.db`. See [docs/MACOS_27.md](docs/MACOS_27.md).
 - **Updates.** `Updates.swift` and `Updates.cs` are the only network code. Never use a download whose signature was not checked. The keys in `~/Library/Application Support/MacCrew/signing` are never replaced: installed apps accept nothing signed with another one.
 - **Words.** Every visible sentence in Korean and English: `t("…", "…")` or `Words("…", "…")`. Plain and short.
 - **Look.** Colours and sizes only from `Theme.swift`. Blue means "you can act here" or "you are here".
 - **No personal data** in code, tests, pictures or documents.
+
+`MacCrew --cost` and `WinCrew --cost` do everything the app does thousands of times and fail when something is slow or piles up. Something new that runs, draws or writes gets a line there. They open and close windows for four minutes: for GitHub's machines only.
 
 `try-banks.sh`, `try-download.sh`, `try-update.sh` and `try-install.ps1` in `scripts` change the machine they run on and are for GitHub's machines only. `MacCrew --try --mouse` moves the real mouse; on a Mac in use leave `--mouse` out.

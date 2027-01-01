@@ -53,6 +53,7 @@ Because nobody has paid Apple or Microsoft to vouch for this app. It says nothin
 | To | Mac | Windows |
 |---|---|---|
 | Update | Press **Update** when MacCrew says that a new version is out. It fetches it, replaces itself and opens again. No warning, no password | The same button in WinCrew |
+| Say that something is wrong | Press **Report** beside the message, or **Settings and check › Report a problem**. Your mail app opens with everything filled in ([what is in it](docs/PERMISSIONS.md#when-you-report-a-problem)); you read it and press send | The same button in WinCrew |
 | Open at login | **Settings and check › Open at login** | Ticked when you install; the same switch in **Settings and check** |
 | See large files everywhere | **System Settings › Privacy & Security › Full Disk Access** → turn on **MacCrew** ([what it may do with it](docs/PERMISSIONS.md)) | Nothing to do |
 | Remove | Turn off *Open at login* and *Stay awake*, quit it (right click on the icon), then move it from Applications to the Trash | **Settings › Apps › WinCrew › Uninstall** |

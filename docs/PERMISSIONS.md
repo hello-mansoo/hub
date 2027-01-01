@@ -63,6 +63,14 @@ To read the exact scripts on the Mac: `MacCrew --lid-script /tmp/flag 1` and `Ma
 - Nothing is fetched or replaced until you press **Update**.
 - What was fetched must be signed like the one you have. On the Mac that is the signature of the app, the same one its permissions hang on. On Windows `update.txt` holds a signature of `WinCrew.exe`, and the key to check it is in the app ([`Updates.swift`](../Sources/MacCrewCore/Updates.swift), [`Updates.cs`](../windows/Core/Updates.cs)). Both private keys are on the owner's Mac only, so somebody who got into the GitHub account could still not hand you another program this way. An older version under a newer name is refused too.
 
+## When you report a problem
+
+Nothing is sent by itself. **Report** opens a mail to contact@teddy-kim.com in your own mail app, and it goes out only when you press send. If no mail app opens, **Copy the text** puts the same text on the clipboard.
+
+- In it: what went wrong, the version of the app and of the system, the kind of processor, memory and free space, and the last errors.
+- Not in it: names of files, folders, disks and accounts. They are replaced by `…` before anything is written down ([`Problems.swift`](../Sources/MacCrewCore/Problems.swift), [`Problems.cs`](../windows/Core/Problems.cs)).
+- The errors are kept in `errors.log` beside `cleanup-log.jsonl`. Each of the two files holds the newest 200 lines and never grows beyond that.
+
 ## Where it ends
 
 - The signing certificate is self-made and stays in `~/Library/Application Support/MacCrew/signing`, with its password beside it, readable only by you. A program that already runs as you could sign something as MacCrew with it. If you have an Apple Developer ID, build with `MACCREW_SIGN_IDENTITY="Developer ID Application: …"` instead.
