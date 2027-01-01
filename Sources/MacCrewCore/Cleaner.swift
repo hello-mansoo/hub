@@ -191,9 +191,19 @@ public enum Usage {
     /// Folders some program of mine works in now (its current folder, or a program file it runs).
     /// nil when `lsof` did not finish. Its answer can never be empty, because MacCrew itself is in it.
     public static func openFolders() -> Set<String>? {
-        let r = Shell.run("/usr/sbin/lsof", ["-nP", "-w", "-u", "\(getuid())", "-a", "-d", "cwd,txt", "-Fn"], timeout: 30)
+        let r = Shell.run("/usr/sbin/lsof", ["-nP", "-w", "-u", "\(getuid())", "-a", "-d", "cwd,txt", "-Fcn"], timeout: 30)
         guard r.status != 124, r.status != 127, r.out.contains("\nn/") else { return nil }
-        return Set(r.out.split(separator: "\n").filter { $0.hasPrefix("n/") }.map { String($0.dropFirst()) })
+        return folders(in: r.out)
+    }
+
+    /// `lsof` names a program once (`c…`) and then its files (`n…`).
+    /// Spotlight reads every new file for its index. That is nobody working in the folder, and a folder that was just made would look in use.
+    static func folders(in out: String) -> Set<String> {
+        var found = Set<String>(), spotlight = false
+        for l in out.split(separator: "\n") {
+            if l.hasPrefix("c") { spotlight = l.hasPrefix("cmdworker") } else if l.hasPrefix("n/"), !spotlight { found.insert(String(l.dropFirst())) }
+        }
+        return found
     }
 }
 

@@ -69,6 +69,12 @@ Programs you turned off stay off after you remove it. Turn them on first if you 
 <p align="center"><sub>MacCrew. Every name and number here is made up; the screens are the real ones with <code>--demo</code> data.</sub></p>
 
 <p align="center">
+  <img src="docs/images/wincrew.gif" alt="WinCrew on a real Windows 11 desktop: installing it, opening the list of idle projects, deleting caches, the battery page, staying awake and the panel beside the clock" width="760">
+</p>
+
+<p align="center"><sub>WinCrew, filmed on Windows 11 in a virtual machine while a script moved the mouse. It really installs and really deletes; the projects and caches were made for the film.</sub></p>
+
+<p align="center">
   <a href="#what-it-does">What it does</a> ·
   <a href="#it-should-not-drain-the-battery-either">What it costs</a> ·
   <a href="docs/PERMISSIONS.md">Permissions and safety</a> ·

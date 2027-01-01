@@ -78,6 +78,7 @@ if [ -z "$REAL" ]; then
 fi
 cat > "$T/press.ps1" <<'PS'
 param([string]$Shot)
+$ErrorActionPreference = "Stop"
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
 $A = [Windows.Automation.AutomationElement]; $inside = [Windows.Automation.TreeScope]::Descendants
 $is = New-Object Windows.Automation.AndCondition (New-Object Windows.Automation.PropertyCondition $A::NameProperty, "Update"), (New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::Button))
@@ -88,7 +89,11 @@ foreach ($i in 1..60) {
 }
 if (-not $b) { exit 1 }
 $s = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $m = New-Object Drawing.Bitmap $s.Width, $s.Height; [Drawing.Graphics]::FromImage($m).CopyFromScreen(0, 0, 0, 0, $m.Size); $m.Save($Shot)
-$b.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+# The page may have been drawn again since: then the button is a new one
+foreach ($i in 1..20) {
+  try { $A::FromHandle($p.MainWindowHandle).FindFirst($inside, $is).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); exit 0 } catch { $why = $_; Start-Sleep -Milliseconds 300 }
+}
+"not pressed: $why"; exit 1
 PS
 "$APP" & sleep 1
 say "opening it finds the newer one, and Update can be pressed" 'pwsh -NoProfile -File "$(cygpath -w "$T/press.ps1")" "$(cygpath -w "$PWD/$OUT/update-offer.png")"'

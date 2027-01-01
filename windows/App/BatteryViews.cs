@@ -101,6 +101,6 @@ public static class BatteryViews
         var all = m.Hungry;
         if (all.Count == 0) return null;
         var words = Column(1, Text(T($"저절로 켜진 프로그램 {all.Count}개가 배터리를 많이 씁니다", all.Count == 1 ? "1 program that started by itself uses much battery" : $"{all.Count} programs that started by themselves use much battery"), Body, true), Text(string.Join(", ", all.Take(3).Select(u => u.Name)), Caption, false, "muted", false));
-        return Note("tintOrange", Sides(10, new DockPanel { Children = { Icon("\uE83F", 17, "orange"), words.Pad(10) } }, Quiet(T("보기", "See"), () => { m.Page = Page.Battery; m.Draw(); open?.Invoke(); })));
+        return Note("tintOrange", Sides(10, new DockPanel { Children = { Icon("\uE83F", 17, "orange"), words.Pad(10) } }, Quiet(T("보기", "See"), () => { m.Go(Page.Battery); open?.Invoke(); })));
     }
 }

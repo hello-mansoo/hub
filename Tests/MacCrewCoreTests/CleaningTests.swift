@@ -64,6 +64,10 @@ import Testing
         #expect(h.exists("Library/Caches/pip/a") && h.exists("Movies/a.mov"))
         #expect(Usage.openFolders()?.isEmpty == false)
     }
+    @Test func spotlightReadingAFileIsNotWork() {
+        let out = "p10\ncmdworker_shared\nftxt\nn/home/a/node_modules/x.js\np11\ncnode\nfcwd\nn/home/b\nftxt\nn/usr/local/bin/node\np12\ncmdworker\nfcwd\nn/\np13\nczsh\nfcwd\nn/home/c\n"
+        #expect(Usage.folders(in: out) == ["/home/b", "/usr/local/bin/node", "/home/c"])
+    }
     @Test func trashesOnlyAPersonsOwnFiles() {
         let r = DeleteRules(home: "/Users/x", scratch: "/private/tmp/claude-501")
         for p in ["/Users/x/Movies/a.mov", "/Users/x/Desktop/trip/day1", "/private/tmp/claude-501/s/12"] { #expect(r.trashRefusal(p) == nil, "\(p)") }

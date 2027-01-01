@@ -42,7 +42,7 @@ public static class Installer
     public static void Remove(Action quit)
     {
         quit();
-        if (LidAwake.Current != null) LidAwake.Restore();
+        LidAwake.Restore();
         Startup.OpenAtLogin(false, Program);
         try { File.Delete(Link); } catch (Exception) { }
         Registry.CurrentUser.DeleteSubKeyTree(Uninstall + Shared.Name, false);

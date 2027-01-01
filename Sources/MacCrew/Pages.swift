@@ -45,7 +45,7 @@ struct WindowView: View {
     }
     private func side(_ page: Model.Page, _ icon: String, _ name: String, _ count: String?) -> some View {
         let here = model.page == page
-        return Button { model.page = page; model.confirming = false } label: {
+        return Button { model.go(page) } label: {
             HStack(spacing: 9) {
                 Image(systemName: icon).font(.system(size: 13.5, weight: .medium)).frame(width: 20)
                 Text(name).font(here ? UI.bodyBold : UI.body).lineLimit(1)

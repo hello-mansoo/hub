@@ -36,7 +36,7 @@ public static class Pages
             var box = new Border { Height = 36, CornerRadius = new CornerRadius(9), Padding = new Thickness(10, 0, 8, 0), Background = here ? B("accentSoft") : Brushes.Transparent };
             var i = Icon(icon, 15, here ? "accentText" : "text"); i.Width = 20;
             box.Child = Sides(4, new DockPanel { Children = { i, Text(name, Body, here, here ? "accentText" : "text", false).Pad(9) } }, count == null ? null : Chip(count, here ? "accentText" : "muted", here ? "surface" : "soft"));
-            var b = Press(name, box, () => { m.Page = page; m.Confirming = false; m.Question = null; scroll.ScrollToTop(); m.Draw(); }); b.Margin = new Thickness(0, 0, 0, 2);
+            var b = Press(name, box, () => { scroll.ScrollToTop(); m.Go(page); }); b.Margin = new Thickness(0, 0, 0, 2);
             if (!here) { b.MouseEnter += (_, _) => box.Background = B("soft"); b.MouseLeave += (_, _) => box.Background = Brushes.Transparent; }
             return b;
         }

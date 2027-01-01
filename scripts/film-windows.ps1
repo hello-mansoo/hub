@@ -16,7 +16,10 @@ public static class Desk {
         using (var g = Graphics.FromImage(b)) {
             g.CopyFromScreen(all.Location, Point.Empty, all.Size);
             var p = new Pointer(); p.Size = Marshal.SizeOf(p);
-            if (GetCursorInfo(ref p) && p.Flags == 1) using (var c = new Cursor(p.Shape)) c.Draw(g, new Rectangle(p.At.X - c.HotSpot.X, p.At.Y - c.HotSpot.Y, c.Size.Width, c.Size.Height));
+            // A machine without a real mouse hides the pointer: then the usual arrow is drawn where it is
+            if (!GetCursorInfo(ref p)) p.At = Cursor.Position;
+            bool seen = p.Flags == 1 && p.Shape != IntPtr.Zero; var c = seen ? new Cursor(p.Shape) : Cursors.Arrow;
+            c.Draw(g, new Rectangle(p.At.X - c.HotSpot.X, p.At.Y - c.HotSpot.Y, c.Size.Width, c.Size.Height)); if (seen) c.Dispose();
         }
         return b;
     }
@@ -53,7 +56,9 @@ function Find($name, $seconds = 15, $of = "WinCrew", [switch]$Row) {
     $until = (Get-Date).AddSeconds($seconds)
     do {
         foreach ($w in Windows $of) {
-            foreach ($b in $w.FindAll($Tree::Descendants, [System.Windows.Automation.Condition]::TrueCondition)) {
+            # A window that is being drawn again has nothing to say for a moment
+            $all = @(); try { $all = $w.FindAll($Tree::Descendants, [System.Windows.Automation.Condition]::TrueCondition) } catch { }
+            foreach ($b in $all) {
                 try { $c = $b.Current; if ($c.Name -match $name -and $c.IsEnabled -and -not $c.BoundingRectangle.IsEmpty -and $c.ControlType.ProgrammaticName -match "Button|CheckBox|ListItem" -and (-not $Row -or $c.ItemStatus)) { return $b } } catch { }
             }
         }
@@ -89,7 +94,7 @@ Remove-Item $pause; Hold 1.5; Still "3-overview"
 if (Press "^node_modules of idle projects" -Row) { Hold 2.5; Still "4-projects"; [void](Press "^node_modules of idle projects" -Row); Hold 1 }
 if (-not (Find "^Delete \d" 2)) { [Desk]::Wheel(-4) }; Hold 0.5
 if (Press "^Delete \d") { Hold 2; Still "5-question"; [void](Press "^Delete$"); [void](Find "^Done$" 120); Hold 2.5; Still "6-deleted"; [void](Press "^Done$"); Hold 1 }
-[void](Press "^Battery"); Hold 4; Still "7-battery"
+[void](Press "^Battery"); Hold 7; Still "7-battery"
 [void](Press "^Stay awake"); Hold 1.5; if (Press "^Keep running") { Hold 2.5; Still "8-awake" }
 [void](Press "^Programs"); Hold 2.5; Still "9-programs"
 foreach ($w in Windows "WinCrew") { try { $w.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close() } catch { } }; Hold 1

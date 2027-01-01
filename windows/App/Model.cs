@@ -112,7 +112,7 @@ public sealed class Model
     public Model(string self, bool demo = false)
     {
         this.self = self; Demo = demo;
-        Prefs = demo ? new Prefs { English = Words.English } : Json.Read<Prefs>(PrefsFile) ?? new Prefs();
+        Prefs = demo ? new Prefs { English = Words.English } : Json.Read<Prefs>(PrefsFile, 40) ?? new Prefs();
         if (Prefs.English is { } e) Words.English = e;
         Kept = new(Prefs.Kept ?? Catalog.KeptAtFirst.ToList()); LeftOut = new(Prefs.LeftOut);
         if (demo) { Crew.Demo.Fill(this); return; }
@@ -322,12 +322,19 @@ public sealed class Model
 
     // ------------------------------------------------------------ battery
 
+    public DateTime UsesAt;
+    /// <summary>A person goes to a page. The battery page says "the last 2 seconds", so what was counted when the window opened is not good enough for it.</summary>
+    public void Go(Page to)
+    {
+        Page = to; Confirming = false; Question = null; Draw();
+        if (to == Page.Battery && (DateTime.UtcNow - UsesAt).TotalSeconds > 5) LookAtUse();
+    }
     public async void LookAtUse()
     {
         if (Looking || Demo) return;
         Looking = true; Draw();
         try { Uses = await Task.Run(() => Crew.Programs.WithStarters(Crew.Programs.Use(), Startup.Read())); } catch (Exception x) { Log(x); }
-        Looking = false; Draw();
+        UsesAt = DateTime.UtcNow; Looking = false; Draw();
     }
     /// <summary>Programs that start by themselves, or that were turned off here, the hungriest first</summary>
     public List<ProgramUse> Selfmade => Uses.Where(u => u.Starters.Count > 0 && !Known.Guarded(u) && (u.AtStart || u.Running || WasTurnedOff(u))).OrderByDescending(u => u.Cpu).ThenBy(u => u.Name).ToList();
@@ -489,7 +496,7 @@ public sealed class Model
         Checking = false; Prefs.CheckedSystem = SelfCheck.System; Save(); Draw();
     }
 
-    public void Ending() { walker?.Cancel(); if (!Demo && LidAwake.Current != null) LidAwake.Restore(); }
+    public void Ending() { walker?.Cancel(); if (!Demo) LidAwake.Restore(); }
 
     /// <summary>What went wrong, for somebody who wants to report it. Stays on this PC.</summary>
     public static void Log(Exception x) => Problems.Note("code", x.ToString());

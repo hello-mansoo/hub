@@ -8,6 +8,8 @@ shutdown /r /t 5
 exit /b
 :again
 ping -n 60 127.0.0.1 >nul
+rem After the first sign-in Windows is busy with itself. Wait until it is calm, four minutes at most.
+powershell -NoProfile -Command "for ($i = 0; $i -lt 24 -and (Get-CimInstance Win32_Processor | Measure-Object LoadPercentage -Average).Average -gt 20; $i++) { Start-Sleep 9 }"
 set OUT=%TEMP%\out
 set EXE=C:\OEM\WinCrew.exe
 mkdir %OUT%

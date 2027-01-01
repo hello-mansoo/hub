@@ -46,12 +46,18 @@ jobs:
         run: |
           docker run -d --name windows -e VERSION="$VERSION" -e DISK_SIZE=40G -e RAM_SIZE=8G -e CPU_CORES=4 --device=/dev/kvm --device=/dev/net/tun --cap-add NET_ADMIN -e MONITOR=7101 \
             -v "$PWD/vm/storage:/storage" -v "$PWD/vm/oem:/oem" -v "$PWD/vm/shared:/shared" --stop-timeout 30 dockurr/windows >/dev/null
+          tell() { docker exec windows sh -c "(echo '$1'; sleep 1) | nc -w 2 localhost 7101" >/dev/null 2>&1; }
+          since=0
           for i in $(seq 1 180); do
             [ -f vm/shared/done.txt ] && break
             docker inspect -f '{{.State.Running}}' windows | grep -q true || { docker logs windows | tail -40; exit 1; }
             [ $((i % 12)) -eq 0 ] && { echo "$((i * 15 / 60)) min: $(docker logs windows 2>&1 | tail -1 | tr '\r' '\n' | tail -1 | cut -c1-150)"; ls vm/shared; }
             # The screen as the machine shows it, seen from outside: says what it waits for when nothing comes out of it
-            [ $((i % 4)) -eq 0 ] && docker exec windows sh -c '(echo "screendump /storage/screen.png -f png"; sleep 1) | nc -w 2 localhost 7101' >/dev/null 2>&1 && sudo cp vm/storage/screen.png vm/shared/0-screen.png 2>/dev/null
+            [ $((i % 4)) -eq 0 ] && tell "screendump /storage/screen.png -f png" && sudo cp vm/storage/screen.png vm/shared/0-screen.png 2>/dev/null || true
+            # Windows 11 sometimes stands at its boot screen for ever when it starts again. WinCrew has not run by then. Press reset, as a person would.
+            if grep -qs "set up" vm/shared/0-progress.txt && ! grep -qs "signed in" vm/shared/0-progress.txt; then
+              since=$((since + 1)); [ $since -eq 20 ] && { echo "stands at the boot screen: reset"; tell system_reset; since=0; }
+            fi
             sleep 15
           done
           for f in vm/shared/*.txt; do echo "::group::$(basename "$f")"; cat "$f"; echo "::endgroup::"; done
