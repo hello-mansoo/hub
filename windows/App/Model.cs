@@ -260,7 +260,7 @@ public sealed class Model
         if (Demo) { LidOn = on; Until = until; Draw(); IconChanged?.Invoke(); return; }
         AwakeBusy = true; Draw();
         var failure = await Task.Run(() => { try { return on ? LidAwake.TurnOn(until, self) : LidAwake.Restore() ? null : new Words("윈도우가 설정을 되돌리지 못했습니다. 한 번 더 꺼 보세요", "Windows did not take the setting back. Turn it off once more"); } catch (Exception x) { return new Words(x.Message); } });
-        AwakeBusy = false; if (failure != null || !limit) AwakeNote = failure?.Text; if (failure != null) Fail(new Words("깨어 있기", "Stay awake"), failure.Text); LidOn = failure == null ? on : LidAwake.Current != null; Until = LidOn ? until : null;
+        AwakeBusy = false; if (failure != null || !limit) AwakeNote = failure?.Text; if (failure != null) Fail(new Words("깨어 있기", "Stay awake"), failure.Text); LidOn = failure == null ? on : LidAwake.Current != null; Until = !LidOn ? null : on ? until : Until;  // not taken back yet: the end stays, for the next try
         // The lid was closed long ago, so Windows would not notice it any more
         if (limit && !LidOn && lidClosed && LidAwake.LidAction(!Power.OnBattery) is { } act and (1 or 2)) Native.Rest(act == 2);
         Plan(); Draw(); IconChanged?.Invoke();
@@ -273,12 +273,12 @@ public sealed class Model
     }
     public void SetScreen(bool on) { if (!Demo) screen.Set(on); ScreenOn = Demo ? on : screen.On; Draw(); IconChanged?.Invoke(); }
 
-    /// <summary>One clock for the end, only while there is one</summary>
+    /// <summary>One clock for the end, only while there is one. When Windows did not take the setting back, it is tried again every ten minutes, never at once.</summary>
     void Plan()
     {
         end?.Stop(); end = null;
         if (!LidOn || Until is not { } at || Demo) return;
-        end = new DispatcherTimer { Interval = at > DateTime.UtcNow ? at - DateTime.UtcNow : TimeSpan.FromSeconds(1) };
+        end = new DispatcherTimer { Interval = at > DateTime.UtcNow ? at - DateTime.UtcNow + TimeSpan.FromSeconds(1) : TimeSpan.FromMinutes(10) };
         end.Tick += (_, _) => Tick(); end.Start();
     }
 

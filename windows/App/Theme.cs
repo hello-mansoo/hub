@@ -43,7 +43,7 @@ public static class UI
         p = BitmapFrame.Create(s, BitmapCreateOptions.None, BitmapCacheOption.OnLoad); p.Freeze();
         return pictures[file] = p;
     }
-    public static void Forget() => pictures.Clear();
+    public static void Forget() { pictures.Clear(); if (icons.Count > 200) icons.Clear(); }
 
     // ------------------------------------------------------------ pieces
 
