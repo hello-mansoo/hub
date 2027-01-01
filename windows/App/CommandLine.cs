@@ -46,7 +46,9 @@ public static class CommandLine
 
     static void Scan(bool quick, bool places)
     {
-        var around = Surroundings.Here(); var r = Scanner.Report(quick ? Scanner.Quick() : Scanner.Full(gentle: false), around, null, quick);
+        var around = Surroundings.Here(); var walker = quick ? Scanner.Quick() : Scanner.Full(gentle: false); var watch = Stopwatch.StartNew();
+        using var clock = new System.Threading.Timer(_ => Console.WriteLine($"… {Format.Size(walker.BytesSoFar)} after {watch.Elapsed.TotalSeconds:0} s"), null, 20_000, 20_000);
+        var r = Scanner.Report(walker, around, null, quick);
         Console.WriteLine($"{Format.Size(r.Used)} of {Format.Size(r.Total)} used · {Format.Size(r.Free)} free · {r.Seconds:0.0} s · {r.Denied} folders shut");
         foreach (var (tier, title) in new[] { (Tier.Safe, "May go"), (Tier.Review, "Look first"), (Tier.Keep, "Kept") })
         {

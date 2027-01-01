@@ -184,8 +184,13 @@ def follow(base):
 def feature_drift(base):
     changed = set(git("diff", "--name-only", base, "HEAD").split("\n"))
     said = git("log", "--format=%B", f"{base}..HEAD").lower()
+    # A feature that is new here has nothing to drift from yet
+    before = git("show", f"{base}:shared/parity.json")
+    old = {f["name"] for f in json.loads(before)["features"]} if before else set()
     problems = []
     for f in load("parity")["features"]:
+        if f["name"] not in old:
+            continue
         mac, win = changed & set(f["mac"]), changed & set(f["windows"])
         if mac and not win and "[mac only]" not in said:
             problems.append(f"{f['name']}: changed on the Mac ({', '.join(sorted(mac))}), not on Windows ({', '.join(f['windows'])})")

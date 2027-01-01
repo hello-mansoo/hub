@@ -23,13 +23,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { windows: "Server 2025 (the core of 11 24H2)", id: "2025", runner: windows-2025 }
-          - { windows: "Server 2022 (the core of 10 21H2)", id: "2022", runner: windows-2022 }
-          - { windows: "11 on ARM", id: arm, runner: windows-11-arm }
-    name: Windows ${{ matrix.windows }}
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+        windows:
+          - { name: "Server 2025 (the core of 11 24H2)", id: "2025", runner: windows-2025 }
+          - { name: "Server 2022 (the core of 10 21H2)", id: "2022", runner: windows-2022 }
+          - { name: "11 on ARM", id: arm, runner: windows-11-arm }
+        part: [tests, app]
+    name: Windows ${{ matrix.windows.name }}, ${{ matrix.part }}
+    runs-on: ${{ matrix.windows.runner }}
+    timeout-minutes: 15
     defaults: { run: { shell: bash } }
     env: { DOTNET_CLI_TELEMETRY_OPTOUT: 1, DOTNET_NOLOGO: 1, EXE: windows/bin/Release/net48/WinCrew.exe }
     steps:
@@ -37,31 +38,41 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-dotnet@v4
         with: { dotnet-version: 10.0.x }
+
+      - name: Build and test
+        if: matrix.part == 'tests'
+        timeout-minutes: 8
+        run: dotnet test windows/Tests/Tests.csproj -c Release --logger "console;verbosity=normal" -- RunConfiguration.TestSessionTimeout=300000
+
       - name: Build
-        run: dotnet build windows/Tests/Tests.csproj -c Release && ls -l windows/bin/Release/net48
-      - name: Tests
-        run: dotnet test windows/Tests/Tests.csproj -c Release --no-build --logger "console;verbosity=normal"
+        if: matrix.part == 'app'
+        run: dotnet build windows/WinCrew.csproj -c Release && ls -l windows/bin/Release/net48
       - name: Self check
-        if: always()
+        if: matrix.part == 'app' && !cancelled()
+        timeout-minutes: 2
         run: $EXE --check --strict
       - name: The icon, the panel and the window, and how quick they stay while the disk is measured
-        if: always()
+        if: matrix.part == 'app' && !cancelled()
+        timeout-minutes: 5
         run: $EXE --try --measure
       - name: What it finds here
-        if: always()
+        if: matrix.part == 'app' && !cancelled()
+        timeout-minutes: 3
         run: $EXE --scan && $EXE --battery && $EXE --starters
       - name: Install, leave alone, remove
-        if: always()
+        if: matrix.part == 'app' && !cancelled()
+        timeout-minutes: 4
         shell: pwsh
         run: ./scripts/try-install.ps1
       - name: Pictures of every screen
-        if: always()
+        if: matrix.part == 'app' && !cancelled()
+        timeout-minutes: 3
         run: $EXE --film pictures && $EXE --film pictures/dark --dark && $EXE --film pictures/korean --korean
       - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: "screens-windows-${{ matrix.id }}", path: pictures, if-no-files-found: ignore }
+        if: matrix.part == 'app' && !cancelled()
+        with: { name: "screens-windows-${{ matrix.windows.id }}", path: pictures, if-no-files-found: ignore }
       - uses: actions/upload-artifact@v4
-        if: matrix.id == '2025'
+        if: matrix.part == 'app' && matrix.windows.id == '2025'
         with: { name: WinCrew, path: windows/bin/Release/net48/WinCrew.exe, if-no-files-found: error }
 
   check:
@@ -87,14 +98,14 @@ jobs:
       - name: The icon, the panel and the window, clicked with a real mouse event
         run: dist/MacCrew.app/Contents/MacOS/MacCrew --try --mouse
       - name: The lid setting, with the real pmset
-        if: always()
+        if: ${{ !cancelled() }}
         run: ./scripts/try-lid.sh
       - name: Bank programs off and on, with the real launchctl
-        if: always()
+        if: ${{ !cancelled() }}
         run: ./scripts/try-banks.sh
       - name: Pictures of every screen
-        if: always()
+        if: ${{ !cancelled() }}
         run: dist/MacCrew.app/Contents/MacOS/MacCrew --film pictures
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: ${{ !cancelled() }}
         with: { name: "screens-macos-${{ matrix.macos }}", path: pictures, if-no-files-found: ignore }
