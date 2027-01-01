@@ -1,8 +1,9 @@
 // Made by scripts/shared.py from shared/*.json. Change it there.
 
 public enum Shared {
-    public static let version = "1.4.0"
+    public static let version = "1.0.0"
     public static let page = "https://github.com/hello-mansoo/maccrew"
+    public static let contact = "contact@teddy-kim.com"
 
     /// Light, dark
     public enum Colour {

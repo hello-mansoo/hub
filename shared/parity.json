@@ -8,6 +8,8 @@
     { "name": "Icon, windows and start", "mac": ["Sources/MacCrew/App.swift", "Sources/MacCrew/main.swift"], "windows": ["windows/App/Shell.cs", "windows/App/Tray.cs", "windows/App/Program.cs"] },
     { "name": "Installing", "mac": ["Sources/MacCrew/Install.swift"], "windows": ["windows/Core/Installer.cs", "windows/App/Program.cs"] },
     { "name": "New versions", "mac": ["Sources/MacCrewCore/Updates.swift"], "windows": ["windows/Core/Updates.cs"] },
+    { "name": "What it costs the computer", "mac": ["Sources/MacCrew/Cost.swift"], "windows": ["windows/App/Cost.cs"] },
+    { "name": "Reporting a problem", "mac": ["Sources/MacCrewCore/Problems.swift"], "windows": ["windows/Core/Problems.cs"] },
     { "name": "Measuring the disk", "mac": ["Sources/MacCrewCore/TreeWalker.swift"], "windows": ["windows/Core/TreeWalker.cs"] },
     { "name": "What may be deleted", "mac": ["Sources/MacCrewCore/Catalog.swift", "Sources/MacCrewCore/DiskModel.swift", "Sources/MacCrewCore/CacheRules.swift"], "windows": ["windows/Core/Catalog.cs", "windows/Core/DiskModel.cs", "windows/Core/CacheRules.cs"] },
     { "name": "Deleting safely", "mac": ["Sources/MacCrewCore/Cleaner.swift", "Sources/MacCrewCore/DeleteRules.swift", "Sources/MacCrewCore/Privacy.swift"], "windows": ["windows/Core/Cleaner.cs", "windows/Core/DeleteRules.cs", "windows/Core/Privacy.cs"] },

@@ -124,10 +124,11 @@ public static class UI
         b.MouseEnter += (_, _) => box.Opacity = 0.88; b.MouseLeave += (_, _) => box.Opacity = 1;
         return b;
     }
-    public static Button Quiet(string text, Action act, string tone = "text", string? icon = null, bool enabled = true)
+    /// <param name="tall">As high as the blue one it stands beside</param>
+    public static Button Quiet(string text, Action act, string tone = "text", string? icon = null, bool enabled = true, bool tall = false)
     {
-        var label = Text(text, Caption, true, enabled ? tone : "borderStrong", false);
-        var box = Box(icon == null ? label : Line(6, Icon(icon, 11, enabled ? tone : "borderStrong"), label), "surface", 8, 0, "border"); box.MinHeight = 28; box.Padding = new Thickness(11, 0, 11, 1);
+        var label = Text(text, tall ? Body : Caption, true, enabled ? tone : "borderStrong", false);
+        var box = Box(icon == null ? label : Line(6, Icon(icon, 11, enabled ? tone : "borderStrong"), label), "surface", tall ? 10 : 8, 0, "border"); box.MinHeight = tall ? 36 : 28; box.Padding = new Thickness(tall ? 16 : 11, 0, tall ? 16 : 11, 1);
         var b = Press(text, box, act); b.IsEnabled = enabled;
         if (!enabled) b.Cursor = Cursors.Arrow;
         b.MouseEnter += (_, _) => box.Background = B("soft"); b.MouseLeave += (_, _) => box.Background = B("surface");

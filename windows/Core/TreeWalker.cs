@@ -38,6 +38,9 @@ public sealed unsafe class TreeWalker
     }
     public static readonly HashSet<string> GeneratedNames = new(StringComparer.OrdinalIgnoreCase) { "node_modules", ".next", ".next-e2e", ".turbo", ".venv", "venv" };
 
+    /// <summary>No real folder lies this deep. A copy that ran wild can (folders in folders, thousands of them), and going down all the way would use up the stack and end WinCrew.</summary>
+    public const int Deepest = 400;
+
     /// <summary>A place to start. Every folder down to Keep levels below it is recorded.</summary>
     public readonly struct Root { public readonly string Path; public readonly int Keep; public Root(string path, int keep = 3) { Path = path; Keep = keep; } }
 
@@ -121,7 +124,7 @@ public sealed unsafe class TreeWalker
     /// <summary>Everything below one folder. Returns what the caller has to add: nothing once the folder was shared, Finish adds it then.</summary>
     Totals Descend(Step step, byte* buffer, int size, Result local, bool top)
     {
-        if (stopped) return new Totals();
+        if (stopped || step.Depth > Deepest) return new Totals();
         var sum = List(step.Path, step.Linked || step.Made, buffer, size, local, out var folders);
         folders.RemoveAll(n => skip.Contains(step.Path + @"\" + n));
         while (folders.Count > 0)

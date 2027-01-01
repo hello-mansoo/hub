@@ -1,0 +1,120 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Threading;
+
+namespace Crew;
+
+/// <summary>WinCrew --cost: does everything WinCrew does, over and over, and writes down what each costs the PC and whether anything piles up.
+/// Nothing is made up here: the real programs, the real disk. It deletes only files it has made itself.</summary>
+public static class Cost
+{
+    [DllImport("user32")] static extern int GetGuiResources(IntPtr p, int kind);
+    [DllImport("kernel32")] static extern bool GetProcessIoCounters(IntPtr p, out Io io);
+    [DllImport("kernel32")] static extern IntPtr VirtualAlloc(IntPtr at, IntPtr n, uint kind, uint how);
+    [DllImport("kernel32")] static extern bool ReadFile(Microsoft.Win32.SafeHandles.SafeFileHandle f, IntPtr to, int n, out int got, ref NativeOverlapped at);
+    struct Io { public ulong Reads, Writes, Others, Read, Written, Other; }
+    struct State { public double Cpu; public long Memory, Disk, Kept; public int Handles, Gdi, User, Threads; }
+
+    static readonly Process me = Process.GetCurrentProcess();
+    static double Cpu() { me.Refresh(); return me.TotalProcessorTime.TotalMilliseconds; }
+    static State Now(bool clean = false)
+    {
+        if (clean) { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); }
+        me.Refresh(); GetProcessIoCounters(me.Handle, out var io);
+        long kept = new DirectoryInfo(Paths.Support).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length);
+        return new State { Cpu = me.TotalProcessorTime.TotalMilliseconds, Memory = me.PrivateMemorySize64, Disk = (long)(io.Read + io.Written), Kept = kept, Handles = me.HandleCount, Gdi = GetGuiResources(me.Handle, 0), User = GetGuiResources(me.Handle, 1), Threads = me.Threads.Count };
+    }
+
+    /// <summary>How long the screen stood still, and how long another program waits for one 4 KB piece of the disk</summary>
+    sealed class Watch
+    {
+        public double Pause, Disk; volatile bool run = true; double last; readonly Stopwatch w = Stopwatch.StartNew();
+        public Watch()
+        {
+            var t = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(30) };
+            t.Tick += (_, _) => { double now = w.Elapsed.TotalMilliseconds; Pause = Math.Max(Pause, now - last - 30); last = now; if (!run) t.Stop(); }; t.Start();
+            new Thread(() =>
+            {
+                string file = Environment.GetFolderPath(Environment.SpecialFolder.System) + @"\shell32.dll"; long pieces = new FileInfo(file).Length / 4096; var any = new Random(7);
+                using var f = Native.CreateFile(file, 0x80000000, Native.ShareAll, IntPtr.Zero, Native.OpenExisting, 0x20000000, IntPtr.Zero);  // FILE_FLAG_NO_BUFFERING
+                IntPtr to = VirtualAlloc(IntPtr.Zero, (IntPtr)4096, 0x3000, 4);
+                while (run) { var at = new NativeOverlapped(); long o = (long)(any.NextDouble() * pieces) * 4096; at.OffsetLow = (int)o; at.OffsetHigh = (int)(o >> 32); var s = Stopwatch.StartNew(); if (!ReadFile(f, to, 4096, out _, ref at)) break; Disk = Math.Max(Disk, s.Elapsed.TotalMilliseconds); Thread.Sleep(30); }
+            }) { IsBackground = true }.Start();
+        }
+        public void Again() { Pause = Disk = 0; last = w.Elapsed.TotalMilliseconds; }
+        public void End() => run = false;
+    }
+
+    public static async void Run(Shell s)
+    {
+        int bad = 0; var say = new StreamWriter(Console.OpenStandardOutput()) { AutoFlush = true }; var m = s.Model; var watch = new Watch();
+        void Say(string name, bool ok) { say.WriteLine((ok ? "✔ " : "✘ ") + name); if (!ok) bad++; }
+        Task Idle() => Application.Current.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle).Task;
+        async Task Case(string name, int times, Func<int, Task> act, double most = 500, double share = double.MaxValue)
+        {
+            await Idle(); watch.Again(); var a = Now(); var w = Stopwatch.StartNew();
+            for (int i = 0; i < times; i++) await act(i);
+            await Idle(); double took = w.Elapsed.TotalMilliseconds; var b = Now(); double cpu = b.Cpu - a.Cpu;
+            Say($"{name,-46} ×{times,-5} each {took / times,7:0.0} ms, processor {cpu / times,7:0.0} ms | longest pause of the screen {watch.Pause,4:0} ms, of the disk for others {watch.Disk,4:0} ms | disk {(b.Disk - a.Disk) >> 20} MB", watch.Pause < most && cpu / took < share);
+        }
+        string place = Path.GetTempPath() + @"wincrew-cost";
+        try
+        {
+            say.WriteLine($"Windows {SelfCheck.System}, {Environment.ProcessorCount} processors, {Native.MemoryGB} GB of memory");
+            m.Prefs.Watch = true; m.Prefs.TurnedOff.Add(@"C:\nothing\here.exe");  // so that the clock has its full work to do
+            async Task All(bool real)
+            {
+                int N(int n) => real ? n : Math.Max(1, n / 50);
+                if (real) { await Task.Delay(3000); await Case("closed and left alone for 15 s", 1, _ => Task.Delay(15_000), share: 0.004); }
+                await Case("the ten-minute clock: a month of it", N(4320), _ => m.Clock());
+                await Case("charger and battery messages", N(1000), _ => { m.PowerChanged(null); return Task.CompletedTask; });
+                await Case("the picture beside the clock", N(1000), i => { s.Tray.Show(true, i % 2 == 0, "WinCrew " + i); return Task.CompletedTask; });
+                await Case("the panel: open, close", N(50), async _ => { s.TogglePanel(); await Idle(); await Task.Delay(50); s.TogglePanel(); await Task.Delay(320); });
+                await Case("the window: open, close", N(30), async _ => { s.ShowWindow(); await Idle(); await Task.Delay(50); s.Window?.Close(); await Idle(); });
+                s.ShowWindow(); await Task.Delay(2500);
+                await Case("the window: from page to page", N(300), async i => { m.Page = (Page)(i % 6); m.Draw(); await Idle(); });
+                await Case("what starts by itself", N(50), _ => Task.Run(() => { Startup.Read(); }));
+                await Case("which programs use the battery (looks twice)", N(50), _ => Task.Run(() => { Programs.Use(0.1); }));
+                await Case("is there a new version", N(50), async _ => { try { await Task.Run(Updates.Latest); } catch (Exception) { } });
+                await Case("writing an error down", N(1000), i => { Problems.Note("cost", "line " + i); return Task.CompletedTask; }, most: double.MaxValue);
+                await Case("making a report", N(50), _ => { Problems.Write(new("x", "x"), "y"); return Task.CompletedTask; });
+                await Case("deleting 10,000 files in 500 folders", 1, async _ =>
+                {
+                    await Task.Run(() => { for (int d = 0; d < 500; d++) { string p = $@"{place}\node_modules\p{d % 25}\lib{d}"; Directory.CreateDirectory(p); for (int f = 0; f < 20; f++) File.WriteAllText($@"{p}\{f}.js", "module.exports = 1"); } });
+                    watch.Again(); await Work.Quietly(() => Remover.Remove(place + @"\node_modules"));
+                });
+                TreeWalker? w = null; DiskReport? r = null;
+                await Case(real ? "measuring the whole disk, up to 45 s" : "measuring the disk for 5 s", 1, async _ => { w = Scanner.Full(); var t = Task.Run(() => r = Scanner.Report(w, Surroundings.Here(), new List<string>())); await Task.WhenAny(t, Task.Delay(real ? 45_000 : 5_000)); w.Cancel(); await t; });
+                say.WriteLine($"    {w!.FoldersSoFar} folders");
+                s.Window?.Close(); await Task.Delay(3500);
+            }
+            // Once in small, so that everything is loaded; what comes on top of that in the long run is what piles up
+            say.WriteLine("-- once, to have everything loaded"); await All(false); await Task.Delay(2000); var first = Now(true);
+            say.WriteLine("-- and now in earnest"); await All(true); await Task.Delay(2000); var then = Now(true);
+
+            say.WriteLine("-- what piled up");
+            Say($"memory {first.Memory >> 20} → {then.Memory >> 20} MB", then.Memory - first.Memory < 40 << 20);
+            Say($"handles {first.Handles} → {then.Handles}, threads {first.Threads} → {then.Threads}", then.Handles - first.Handles < 80 && then.Threads - first.Threads < 10);
+            Say($"pictures and brushes {first.Gdi} → {then.Gdi}, windows {first.User} → {then.User}", then.Gdi - first.Gdi < 30 && then.User - first.User < 30);
+            Say($"files of its own on the disk {first.Kept >> 10} → {then.Kept >> 10} KB", then.Kept < 5 << 20);
+            Say("nothing left of the files it made", !Directory.Exists(place + @"\node_modules"));
+
+            // A page that cannot be drawn: WinCrew must not go round in circles
+            double before = Cpu(); int drawn = 0; var broken = new Sheet(() => { drawn++; throw new InvalidOperationException("made on purpose"); }, m) { Width = 200, Height = 100 };
+            try { broken.Show(); } catch (InvalidOperationException) { }
+            for (int i = 0; i < 6; i++) { m.Draw(); await Task.Delay(500); }
+            Say($"a page that cannot be drawn: tried {drawn} times in 3 s, {Cpu() - before:0} ms of processor", drawn < 15 && Cpu() - before < 1500);
+            broken.Close();
+        }
+        catch (Exception x) { Say(x.ToString(), false); }
+        finally { m.Prefs.TurnedOff.Remove(@"C:\nothing\here.exe"); m.Save(); try { if (Directory.Exists(place)) Directory.Delete(place, true); } catch (Exception) { } }
+        watch.End(); s.Tray.Dispose(); Environment.Exit(bad == 0 ? 0 : 1);
+    }
+}

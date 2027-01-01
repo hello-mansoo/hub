@@ -40,7 +40,7 @@ def quoted(s):
 
 def swift():
     p, out = load("product"), ["// " + NOTE, "", "public enum Shared {"]
-    out += [f"    public static let version = {quoted(p['version'])}", f"    public static let page = {quoted(p['page'])}", "", "    /// Light, dark", "    public enum Colour {"]
+    out += [f"    public static let version = {quoted(p['version'])}", f"    public static let page = {quoted(p['page'])}", f"    public static let contact = {quoted(p['contact'])}", "", "    /// Light, dark", "    public enum Colour {"]
     out += [f"        public static let {k}: (UInt32, UInt32) = (0x{v[0]}, 0x{v[1]})" for k, v in load("theme").items() if k != "//"] + ["    }", "", "    static let caches: [CacheRule] = ["]
     for r in load("caches")["rules"]:
         if not r.get("mac"):
@@ -53,7 +53,7 @@ def swift():
 def csharp():
     p, v = load("product"), load("product")["version"]
     out = ["// " + NOTE, "using System.Reflection;", f"[assembly: AssemblyTitle({quoted(p['windows'])})]", f"[assembly: AssemblyProduct({quoted(p['windows'])})]", f"[assembly: AssemblyVersion(\"{v}.0\")]", f"[assembly: AssemblyFileVersion(\"{v}.0\")]", "",
-           "namespace Crew;", "", "public static class Shared", "{", f"    public const string Name = {quoted(p['windows'])};", f"    public const string Version = {quoted(v)};", f"    public const string Page = {quoted(p['page'])};",
+           "namespace Crew;", "", "public static class Shared", "{", f"    public const string Name = {quoted(p['windows'])};", f"    public const string Version = {quoted(v)};", f"    public const string Page = {quoted(p['page'])};", f"    public const string Contact = {quoted(p['contact'])};",
            "    /// <summary>The public half of the key that releases are signed with</summary>", f"    public const string UpdateKey = {quoted(p['updateKey'])};", "",
            "    /// <summary>Light, dark</summary>", "    public static readonly (string Name, uint Light, uint Dark)[] Colours =", "    {"]
     out += [f"        ({quoted(k)}, 0x{c[0]}, 0x{c[1]})," for k, c in load("theme").items() if k != "//"] + ["    };", "", "    public static readonly CacheRule[] Caches =", "    {"]

@@ -39,6 +39,8 @@ public enum Updates {
             return app
         } catch { try? f.removeItem(atPath: folder); throw error }
     }
+    /// For the pictures
+    public static var example: Words { unreadable }
     static let unreadable = Words("받은 파일을 읽지 못했습니다. 잠시 뒤 다시 해 보세요", "The download could not be read. Try again in a while")
 
     /// Is this MacCrew v, made by whoever made the one that runs?

@@ -32,16 +32,20 @@ public static class Film
         void Window(string name) => Shoot(name, Pages.Window(m, new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden }), new Size(1040, 740));
         void Step(string name) => Window($"{++n:00}-{name}");
 
-        Shoot("setup", Pages.Setup(null, false, null, true, _ => { }, () => { }, () => { }), null);
+        Shoot("setup", Pages.Setup(null, false, null, true, _ => { }, () => { }, () => { }, () => { }), null);
         Shoot("popover", Pages.Popover(m, () => { }), null);
         m.Page = Page.Home; Step("home");
         m.Prefs.Newest = "9.0.0"; Window("update"); Shoot("update-popover", Pages.Popover(m, () => { }), null); m.Page = Page.Settings; Window("update-settings"); m.Prefs.Newest = null;
+        m.Wrong = new Model.Trouble { Topic = new Words("새 버전", "New versions"), Text = Updates.Unreadable.Text }; m.Page = Page.Home; Window("trouble"); Shoot("trouble-popover", Pages.Popover(m, () => { }), null); m.SendReport(); Window("reported"); m.Reported = Model.Told.None; m.Wrong = null;
+        void Panel(string name) => Shoot(name, Pages.Popover(m, () => { }), null);
+        m.Page = Page.Home; m.Unfolded.Add("idle-modules"); Window("home-open"); Panel("popover-open"); m.Unfolded.Clear(); m.Unfolded.Add("rest"); Panel("popover-rest"); m.Unfolded.Clear();
+        m.Confirming = true; Window("home-confirm"); Panel("popover-confirm"); m.Confirming = false;
         m.Page = Page.Disk; Step("disk");
         var projects = m.Items(Tier.Safe).First(i => i.Id == "idle-modules"); m.Unfolded.Add(projects.Id); m.Toggle(projects.Pieces[2], projects); Window("projects");
         m.Unfolded.Clear(); m.Toggle(projects);
         m.Confirming = true; Step("confirm");
-        var chosen = m.Chosen; m.Confirming = false; m.Cleaning = chosen[0].Title; Step("cleaning");
-        Demo.Finish(m, chosen); Step("cleaned");
+        var chosen = m.Chosen; m.Confirming = false; m.Cleaning = chosen[2].Title; m.CleanStep = 3; m.CleanTotal = chosen.Count; Step("cleaning"); Panel("popover-cleaning");
+        Demo.Finish(m, chosen); Step("cleaned"); Panel("popover-cleaned");
         m.ShowParts = true; Window("parts"); m.ShowParts = false; m.Tier = Tier.Review; Window("large"); m.Tier = Tier.Safe;
         m.Outcome = null; m.Page = Page.Battery; Step("battery");
         var hungry = m.Uses[0]; m.Question = (T($"{hungry.Name}을(를) 끌까요?", $"Turn {hungry.Name} off?"), T("지금 닫고, 다음부터 저절로 켜지지 않게 합니다. 지우는 것은 아니어서 아래에서 언제든 다시 켤 수 있습니다.", "It closes now and no longer starts by itself. Nothing is deleted: turn it on again below whenever you need it."), T("끄기", "Turn off"), () => { }); Step("battery-ask"); m.Question = null;

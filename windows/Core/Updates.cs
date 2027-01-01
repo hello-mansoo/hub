@@ -32,8 +32,9 @@ public static class Updates
     {
         string[] lines = Encoding.UTF8.GetString(Get("/releases/latest/download/update.txt")).Split('\n').Select(l => l.Trim()).ToArray();
         try { if (lines.Length > 1 && Numbers(lines[0]) != null) return (lines[0], Convert.FromBase64String(lines[1])); } catch (FormatException) { }
-        throw new Problem(new Words("받은 파일을 읽지 못했습니다. 잠시 뒤 다시 해 보세요", "The download could not be read. Try again in a while"));
+        throw new Problem(Unreadable);
     }
+    public static readonly Words Unreadable = new Words("받은 파일을 읽지 못했습니다. 잠시 뒤 다시 해 보세요", "The download could not be read. Try again in a while");
 
     /// <summary>Fetches that version and checks it. The result is a program that may be started.</summary>
     public static string Fetch(string version, byte[] signature)

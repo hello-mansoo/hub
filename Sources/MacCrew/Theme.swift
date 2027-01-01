@@ -60,10 +60,12 @@ struct PrimaryButton: ButtonStyle {
 
 struct QuietButton: ButtonStyle {
     var tone = UI.text
+    /// As high as the blue one it stands beside
+    var tall = false
     @Environment(\.isEnabled) private var on
     func makeBody(configuration c: Configuration) -> some View {
-        c.label.font(UI.captionBold).foregroundStyle(on ? tone : UI.borderStrong).padding(.horizontal, 11).frame(minHeight: 28)
-            .background(c.isPressed ? UI.soft : UI.surface, in: RoundedRectangle(cornerRadius: 8)).overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(UI.border)).contentShape(Rectangle())
+        c.label.font(tall ? UI.bodyBold : UI.captionBold).lineLimit(1).fixedSize().foregroundStyle(on ? tone : UI.borderStrong).padding(.horizontal, tall ? 16 : 11).frame(minHeight: tall ? 36 : 28)
+            .background(c.isPressed ? UI.soft : UI.surface, in: RoundedRectangle(cornerRadius: tall ? 10 : 8)).overlay(RoundedRectangle(cornerRadius: tall ? 10 : 8).strokeBorder(UI.border)).contentShape(Rectangle())
     }
 }
 

@@ -30,7 +30,10 @@ enum Install {
         do { try put(here, to) } catch {
             let e = NSAlert(); e.alertStyle = .warning
             e.messageText = t("옮기지 못했습니다", "Could not move it"); e.informativeText = t("MacCrew 아이콘을 응용 프로그램 폴더로 직접 끌어다 놓으세요. ", "Drag the MacCrew icon into the Applications folder yourself. ") + error.localizedDescription
-            front(e); e.runModal(); return false
+            e.addButton(withTitle: t("확인", "Done")); e.addButton(withTitle: t("문제 알리기", "Report"))
+            Problems.note("Install", error.localizedDescription)
+            front(e); if e.runModal() == .alertSecondButtonReturn { NSWorkspace.shared.open(Problems.mail(Words("설치", "Install"), error.localizedDescription).url) }
+            return false
         }
         open(to, putAway: here.hasPrefix("/Volumes/") ? here.split(separator: "/").prefix(2).joined(separator: "/") : "")
         return true

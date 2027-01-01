@@ -50,9 +50,19 @@ public static class Entry
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         // Work that starts before app.Run must come back to this thread too, not to any other
         SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext(app.Dispatcher));
-        app.DispatcherUnhandledException += (_, e) => { Model.Log(e.Exception); e.Handled = true; };
+        Model? shown = null; Shell? shell = null;
+        var trouble = new Brake();
+        app.DispatcherUnhandledException += (_, e) =>
+        {
+            e.Handled = true; int n = trouble.Another(DateTime.UtcNow);
+            // Showing it draws. When the drawing is what goes wrong, that would go round for ever: so it is shown twice and then only written down, and a WinCrew that cannot stop failing ends.
+            if (n <= 2 && shown != null) shown.Fail(new Words("프로그램 오류", "Error in the program"), e.Exception.ToString()); else if (n <= 5) Model.Log(e.Exception);
+            if (n == Brake.Enough) { Problems.Crashed(e.Exception.ToString()); if (shell != null) shell.Quit(); else app.Shutdown(); }
+        };
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => Problems.Crashed(e.ExceptionObject.ToString());
         bool trying = args.Contains("--try"), demo = trying || args.Contains("--demo");
-        if (!demo)
+        bool cost = args.Contains("--cost");
+        if (!demo && !cost)
         {
             if (!Installer.Here && !quiet && !args.Contains("--portable"))
             {
@@ -62,10 +72,11 @@ public static class Entry
             }
             if (!Alone()) { Call(Tray.ShowMessage); return 0; }
         }
-        var model = new Model(self, demo);
+        var model = shown = new Model(self, demo);
         if (updated) { model.Updating = Model.UpdateStep.Updated; Task.Delay(5000).ContinueWith(_ => Updates.Forget()); }
-        if (args.Contains("--not-updated")) { model.Updating = Model.UpdateStep.Failed; model.UpdateProblem = T("바꾸지 못했습니다. 지금 버전은 그대로 있습니다", "It could not be replaced. This version is still here"); }
-        var shell = new Shell(model, self);
+        if (args.Contains("--not-updated")) { model.Updating = Model.UpdateStep.Failed; model.Fail(new Words("새 버전", "New versions"), model.UpdateProblem = T("바꾸지 못했습니다. 지금 버전은 그대로 있습니다", "It could not be replaced. This version is still here")); }
+        shell = new Shell(model, self);
+        if (cost) { Cost.Run(shell); return app.Run(); }
         if (trying) { Trial.Run(shell, args.Contains("--measure")); return app.Run(); }
         // Opened by Windows at the sign-in: stay beside the clock. Opened by a person: show the window, icon or no icon.
         if (!quiet) shell.ShowWindow(); else { Native.Efficient(true); app.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, new Action(Native.Trim)); }
@@ -86,7 +97,7 @@ public static class Entry
             catch (Exception x) { Model.Log(x); trouble = T("설치하지 못했습니다: ", "Could not install: ") + x.Message; working = false; w.Now(); return; }
             Startup.OpenAtLogin(login, Installer.Program); Open(); w.Close();
         }
-        w = new Sheet(() => Pages.Setup(older, working, trouble, login, v => { login = v; w!.Now(); }, () => { if (older != null) { QuitOther(); only!.ReleaseMutex(); } Install(); }, () => { once = true; w!.Close(); }))
+        w = new Sheet(() => Pages.Setup(older, working, trouble, login, v => { login = v; w!.Now(); }, () => { if (older != null) { QuitOther(); only!.ReleaseMutex(); } Install(); }, () => { once = true; w!.Close(); }, () => { try { Process.Start(new ProcessStartInfo(Problems.Write(new Words("설치", "Install"), trouble ?? "").Url) { UseShellExecute = true })?.Dispose(); } catch (Exception) { } }))
         { SizeToContent = SizeToContent.WidthAndHeight, ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterScreen, Icon = UI.Picture("app.ico") };
         w.ShowDialog();
         return once;

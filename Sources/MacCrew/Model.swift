@@ -21,8 +21,12 @@ struct BarApp: Identifiable, Equatable {
     @Published var progress: Double?
     @Published var ticked: Set<String> = []
     @Published var kept: Set<String> { didSet { store.set(kept.sorted(), forKey: "kept") } }
-    @Published var confirming = false
+    @Published var confirming = false { didSet { if confirming { asked = Date() } } }
+    private var asked = Date.distantPast
     @Published var cleaning: Words?
+    /// How many of the chosen things are done, for the line that says so
+    @Published var cleanStep = 0
+    @Published var cleanTotal = 0
     @Published var outcome: CleanSummary?
     @Published var access = DiskAccess.full()
     @Published var running: Set<String> = []
@@ -61,6 +65,12 @@ struct BarApp: Identifiable, Equatable {
     @Published var checks: [Check] = []
     @Published var checking = false
     @Published var checkedSystem: String? { didSet { store.set(checkedSystem, forKey: "checkedSystem") } }
+
+    // problems
+    struct Trouble: Equatable { var topic: Words, text: String, crash = false }
+    enum Reported { case opened, copied }
+    @Published var trouble: Trouble?
+    @Published var reported: Reported?
 
     // new versions
     enum UpdateStep: Equatable { case idle, looking, current, fetching, failed(String), updated }
@@ -111,6 +121,10 @@ struct BarApp: Identifiable, Equatable {
         if checkedSystem == nil { checkedSystem = SelfCheck.system; store.set(checkedSystem, forKey: "checkedSystem") }
         if let data = try? Data(contentsOf: reportFile), let old = try? JSONDecoder().decode(DiskReport.self, from: data) { take(old) }
         atLogin = SMAppService.mainApp.status == .enabled
+        // macOS writes its report a moment after the end, so what came since the last start belongs to the run before this one
+        let last = store.object(forKey: "startedAt") as? Date
+        store.set(Date(), forKey: "startedAt")
+        if let last { Task { if let c = await Task.detached(operation: { Problems.crash(after: last) }).value { failed(Words("갑자기 꺼짐", "Crash"), c, crash: true) } } }
         tick()
         // MacCrew waits for macOS to call; it does not ask every few seconds. The one clock it has runs every ten minutes,
         // together with other timers of the Mac (tolerance), and takes a few milliseconds.
@@ -142,19 +156,24 @@ struct BarApp: Identifiable, Equatable {
         if demo { return }
         access = DiskAccess.full()
         running = Set(AppWatch.running().map(\.id))
+        // News of a while ago would stand where the button belongs
+        if let o = outcome, Date().timeIntervalSince(o.at) > 60 { outcome = nil }
         tick()
         refreshPrograms()
         lookAtUse()
         lookForNew()
+        // What could not be measured is not tried again with every opening, but an hour later, or when a person asks or gives the permission
+        if let t = triedToMeasure, t.access == access, Date().timeIntervalSince(t.at) < 3600 { return }
         guard let r = report else { return scan() }
         if access && r.partial == true { return scan() }
         // Measuring reads a million files. On battery a person decides when to do it again.
         if Date().timeIntervalSince(r.at) > 86400 && !power.onBattery { scan() }
     }
 
+    private var triedToMeasure: (at: Date, access: Bool)?
     func scan() {
         guard progress == nil, !demo else { return }
-        progress = 0
+        progress = 0; triedToMeasure = (Date(), access)
         let first = report == nil
         let full = access, w = Scanner.walker(full: full), kept = kept, used = max(1, Volume.now().total - Volume.now().free)
         walker = w
@@ -186,12 +205,14 @@ struct BarApp: Identifiable, Equatable {
 
     /// Some of it ticked → all of it → nothing
     func toggle(_ item: DiskItem) {
+        outcome = nil
         let some = item.pieces.filter { leftOut.contains($0.id) }.map(\.id)
         if !ticked.contains(item.id) { ticked.insert(item.id); if some.count == item.pieces.count { leftOut.subtract(some) } }
         else if some.isEmpty { ticked.remove(item.id) }
         else { leftOut.subtract(some) }
     }
     func toggle(_ p: Piece, of item: DiskItem) {
+        outcome = nil
         if isOn(p, of: item) { leftOut.insert(p.id) }
         else if ticked.contains(item.id) { leftOut.remove(p.id) }
         else { leftOut.formUnion(item.pieces.map(\.id)); leftOut.remove(p.id); ticked.insert(item.id) }
@@ -205,16 +226,20 @@ struct BarApp: Identifiable, Equatable {
     }
 
     func clean(_ items: [DiskItem]) {
+        // The second press of a double click is not an answer
+        if confirming, Date().timeIntervalSince(asked) < 0.35 { return }
         confirming = false
         guard cleaning == nil, !items.isEmpty else { return }
+        outcome = nil; cleanStep = 1; cleanTotal = items.count
         if demo { Demo.clean(self, items); return }
         cleaning = items[0].title
         Task {
-            let summary = await Task.detached {
-                Cleaner(running: { Set(AppWatch.running().map(\.id)) }).clean(items) { item in Task { @MainActor in self.cleaning = item.title } }
+            let summary = await Task.detached(priority: .utility) {
+                Cleaner(running: { Set(AppWatch.running().map(\.id)) }).clean(items) { item in Task { @MainActor in self.cleaning = item.title; self.cleanStep = (items.firstIndex { $0.id == item.id } ?? 0) + 1 } }
             }.value
             cleaning = nil
             outcome = summary
+            if let r = summary.results.first(where: { $0.message.en.contains("could not be") }) { failed(Words("디스크 정리", "Clean up"), "\(r.title.text): \(r.message.text)") }
             let gone = Set(summary.results.filter(\.ok).map(\.id))
             report?.items.removeAll { gone.contains($0.id) }
             report?.free = summary.freeAfter
@@ -223,6 +248,7 @@ struct BarApp: Identifiable, Equatable {
         }
     }
 
+    func openTrash() { if !demo { NSWorkspace.shared.open(URL(fileURLWithPath: CrewPaths.home + "/.Trash")) } }
     func reveal(_ paths: [String]) { NSWorkspace.shared.activateFileViewerSelecting(paths.prefix(30).map { URL(fileURLWithPath: $0) }) }
     func quit(_ item: DiskItem) {
         for a in NSWorkspace.shared.runningApplications where item.closeFirst.contains(a.bundleIdentifier ?? "") { a.terminate() }
@@ -255,7 +281,7 @@ struct BarApp: Identifiable, Equatable {
             let failure = await Task.detached { on ? LidAwake.turnOn(o) : LidAwake.forceOff() }.value
             switch failure {
             case nil, .cancelled: awakeStep = .idle
-            case .failed(let why): awakeStep = .failed(why)
+            case .failed(let why): awakeStep = .failed(why); failed(Words("깨어 있기", "Stay awake"), why)
             case .didNotHold: awakeStep = .failed(t("macOS가 설정을 바로 되돌렸습니다. 이 맥에서는 덮개를 덮으면 잠듭니다.", "macOS put the setting back at once. This Mac will sleep when the lid closes."))
             }
             until = flagUntil()
@@ -265,7 +291,7 @@ struct BarApp: Identifiable, Equatable {
 
     func setScreen(_ on: Bool) { if demo { screenOn = on } else { screen.set(on); screenOn = screen.on }; changed() }
 
-    private func tick() {
+    func tick() {
         swap = Swap.now()
         let was = power.sleepDisabled
         power = PowerState.read()
@@ -275,17 +301,17 @@ struct BarApp: Identifiable, Equatable {
         lidWasClosed = power.lidClosed
     }
 
-    private func tenMinutes() {
+    private func tenMinutes() { Task { await clock() } }
+    /// What the ten-minute clock does
+    func clock() async {
         tick()
         changed()
         lookForNew()
         guard bankWatch, !banksOff.isEmpty, bankUntil.map({ $0 < Date() }) ?? true else { return }
         let off = banksOff
-        Task {
-            let back = await Task.detached(priority: .background) { Banks.read().filter { $0.running && off.contains($0.id) } }.value
-            guard !back.isEmpty else { return }
-            notify(t("은행 보안 프로그램이 다시 켜졌습니다", "A bank security program is running again"), back.map(\.program.name).joined(separator: ", "))
-        }
+        let back = await Task.detached(priority: .background) { Banks.read().filter { $0.running && off.contains($0.id) } }.value
+        guard !back.isEmpty else { return }
+        notify(t("은행 보안 프로그램이 다시 켜졌습니다", "A bank security program is running again"), back.map(\.program.name).joined(separator: ", "))
     }
 
     private func askToNotify() { if !demo { UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) { _, _ in } } }
@@ -325,7 +351,7 @@ struct BarApp: Identifiable, Equatable {
                 if on && minutes == nil { banksOff.subtract(programs.map(\.id)) } else { banksOff.formUnion(programs.map(\.id)) }
                 bankUntil = on ? minutes.map { Date(timeIntervalSinceNow: Double($0) * 60) } : nil
             case .cancelled, .didNotHold: bankStep = .idle
-            case .failed(let why): bankStep = .failed(why)
+            case .failed(let why): bankStep = .failed(why); failed(Words("배터리", "Battery"), why)
             }
             try? await Task.sleep(for: .seconds(1))
             lookAtUse()
@@ -366,7 +392,7 @@ struct BarApp: Identifiable, Equatable {
         programNote = nil
         Task {
             let r = await Task.detached { work() }.value
-            if !r.ok { programNote = (r.err.isEmpty ? r.out : r.err).trimmingCharacters(in: .whitespacesAndNewlines) }
+            if !r.ok { let why = (r.err.isEmpty ? r.out : r.err).trimmingCharacters(in: .whitespacesAndNewlines); programNote = why; failed(Words("프로그램", "Programs"), why) }
             later()
         }
     }
@@ -376,8 +402,26 @@ struct BarApp: Identifiable, Equatable {
 
     func setLogin(_ on: Bool) {
         if demo { atLogin = on; return }
-        do { on ? try SMAppService.mainApp.register() : try SMAppService.mainApp.unregister() } catch { programNote = error.localizedDescription }
+        do { on ? try SMAppService.mainApp.register() : try SMAppService.mainApp.unregister() } catch { programNote = error.localizedDescription; failed(Words("로그인할 때 열기", "Open at login"), error.localizedDescription) }
         atLogin = SMAppService.mainApp.status == .enabled
+    }
+
+    // MARK: problems
+
+    /// Written down, and shown with a button to report it
+    func failed(_ topic: Words, _ text: String, crash: Bool = false) {
+        if demo { return }
+        Problems.note(topic.en, text); trouble = Trouble(topic: topic, text: text, crash: crash); reported = nil
+    }
+    /// No network is nothing to report
+    private func notUpdated(_ e: Error) { if e is URLError { Problems.note("New versions", e.localizedDescription) } else { failed(Words("새 버전", "New versions"), e.localizedDescription) } }
+    /// Opens a mail with everything in it; the person reads it and sends it
+    func report(copy: Bool = false) {
+        if demo { reported = copy ? .copied : .opened; return }
+        let m = Problems.mail(trouble?.topic, trouble?.text ?? "")
+        if !copy, NSWorkspace.shared.open(m.url) { reported = .opened; return }
+        NSPasteboard.general.clearContents(); NSPasteboard.general.setString(m.subject + "\n\n" + m.body, forType: .string)
+        reported = .copied
     }
 
     // MARK: new versions
@@ -392,7 +436,7 @@ struct BarApp: Identifiable, Equatable {
         updateStep = .looking
         Task {
             do { newest = try await Updates.latest(); updateStep = was == .updated ? was : asked && newer == nil ? .current : .idle; if !asked { sayNew() } }
-            catch { updateStep = asked ? .failed(error.localizedDescription) : was }
+            catch { updateStep = asked ? .failed(error.localizedDescription) : was; if asked { notUpdated(error) } }
         }
     }
     /// Once for each version, and only when nobody is looking at MacCrew: on its screens there is a note already
@@ -415,7 +459,7 @@ struct BarApp: Identifiable, Equatable {
                 guard let v = newer else { updateStep = .current; return }
                 try await Install.update(to: v)
                 NSApp.terminate(nil)
-            } catch { updateStep = .failed(error.localizedDescription) }
+            } catch { updateStep = .failed(error.localizedDescription); notUpdated(error) }
         }
     }
 
@@ -426,6 +470,8 @@ struct BarApp: Identifiable, Equatable {
         checking = true
         Task {
             checks = await Task.detached { SelfCheck.run() }.value
+            let bad = checks.filter { $0.result == .bad }.map { "\($0.name.text): \($0.note.text)" }
+            if !bad.isEmpty { failed(Words("점검", "Check"), bad.joined(separator: "\n")) }
             checking = false
             checkedSystem = SelfCheck.system
         }

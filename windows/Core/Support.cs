@@ -7,6 +7,7 @@ using System.Linq;
 using System.Runtime.Serialization.Json;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace Crew;
 
@@ -124,6 +125,17 @@ public static class Run
         if (exe > 0) return command.Substring(0, exe + 4);
         int space = command.IndexOf(' ');
         return space > 0 ? command.Substring(0, space) : command;
+    }
+}
+
+public static class Work
+{
+    /// <summary>On a thread of its own that lets every other program go first, at the processor and at the disk</summary>
+    public static Task<T> Quietly<T>(Func<T> work)
+    {
+        var done = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        new Thread(() => { Native.GiveWay(true); try { done.SetResult(work()); } catch (Exception x) { done.SetException(x); } }) { IsBackground = true, Name = "work" }.Start();
+        return done.Task;
     }
 }
 

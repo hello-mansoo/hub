@@ -52,6 +52,7 @@ public static class Pages
         top.Margin = new Thickness(12, 18, 12, 0); foot.Margin = new Thickness(12, 0, 12, 14); side.Children.Add(top); side.Children.Add(foot);
 
         FrameworkElement page = m.Page switch { Page.Home => Home(m), Page.Disk => DiskViews.DiskPage(m), Page.Battery => BatteryViews.BatteryPage(m), Page.Awake => Awake(m), Page.Programs => Programs(m), _ => Settings(m) };
+        if (TroubleNote(m) is { } wrong) page = Column(14, wrong, page);
         page.Margin = new Thickness(28, 24, 28, 28); page.MaxWidth = 804;
         scroll.Content = page;
         var main = new DockPanel { Background = B("bg") };
@@ -88,12 +89,12 @@ public static class Pages
         if (m.Report is { } r)
         {
             var list = Column(0, Sides(8, Text(T("디스크", "Disk"), Title, true), DiskViews.ScanLine(m)).Pad(0, 0, 0, 12), DiskViews.DiskBar(m, r).Pad(0, 0, 0, 14), Text(T("지워도 되는 캐시와 남은 파일", "Caches and leftovers that may go"), Caption, true, "muted").Pad(0, 0, 0, 6));
-            foreach (var i in safe.Take(4)) { list.Children.Add(Rule()); list.Children.Add(DiskViews.ItemRow(m, i, true)); }
-            var all = Quiet(T("모두 보기", "See all"), () => { m.Page = Page.Disk; m.Draw(); }); all.VerticalAlignment = VerticalAlignment.Bottom; all.Margin = new Thickness(0, 0, 8, 4);
-            list.Children.Add(new DockPanel { Children = { all, DiskViews.CleanBar(m, m.ChosenSafe) } }.Pad(0, 10));
+            list.Children.Add(safe.Count == 0 ? Text(T("지금 지울 것이 없습니다", "Nothing to delete right now"), Body, false, "muted").Pad(0, 8, 0, 8) : DiskViews.ItemList(m, safe));
+            if (safe.Count > 0 || m.Cleaning != null || m.Outcome != null) list.Children.Add(DiskViews.CleanBar(m, m.ChosenSafe, true).Pad(0, 8));
+            if (DiskViews.LargeFilesLink(m) is { } link) list.Children.Add(link.Pad(0, 12));
             disk = Card(list);
         }
-        return Column(14, cover, UpdateNote(m), SystemChanged(m), DiskViews.OutcomeNote(m), m.ProgramNote is { } n ? Note("tintOrange", Text(n, Caption, false, "orange")) : null, disk, BatteryViews.HungryNote(m), Card(AwakeSwitches(m)));
+        return Column(14, cover, UpdateNote(m), SystemChanged(m), m.ProgramNote is { } n ? Note("tintOrange", Text(n, Caption, false, "orange")) : null, disk, BatteryViews.HungryNote(m), Card(AwakeSwitches(m)));
     }
 
     /// <summary>With a lid: what closing it does. Without one: whether the PC falls asleep while nobody is there.</summary>
@@ -166,6 +167,20 @@ public static class Pages
     static FrameworkElement? SystemChanged(Model m) => !m.SystemChanged ? null
         : Note("accentSoft", Sides(8, Text(T($"윈도우가 {m.Prefs.CheckedSystem}에서 {SelfCheck.System}(으)로 바뀌었습니다. 모두 잘 되는지 점검해 보세요.", $"Windows went from {m.Prefs.CheckedSystem} to {SelfCheck.System}. Check that everything still works.")), Quiet(T("점검하기", "Check"), () => { m.Page = Page.Settings; m.Check(); }, "accentText")));
 
+    /// <summary>Something went wrong: what, and a button that puts it into a mail</summary>
+    static FrameworkElement? TroubleNote(Model m)
+    {
+        if (m.Reported != Model.Told.None)
+            return Note("accentSoft", Sides(8, new DockPanel { Children = { Icon("\uE715", 15, "accentText"), Text(m.Reported == Model.Told.Copied ? T($"복사했습니다. 이 주소로 보내 주세요: {Shared.Contact}", $"Copied. Send it to {Shared.Contact}") : T($"메일 창을 열었습니다. 안 열리면 복사해서 이 주소로 보내 주세요: {Shared.Contact}", $"A mail is open. If not, copy the text and send it to {Shared.Contact}")).Pad(9) } },
+                Line(8, m.Reported == Model.Told.Opened ? Quiet(T("내용 복사하기", "Copy the text"), () => m.SendReport(true)) : null, IconButton("\uE711", T("닫기", "Close"), () => { m.Reported = Model.Told.None; m.Wrong = null; m.Draw(); }, 11))));
+        if (m.Wrong is not { } p) return null;
+        string text = p.Text.Length > 220 ? p.Text.Substring(0, 220) + "…" : p.Text;
+        return Note("tintOrange", Sides(8, new DockPanel { Children = { Icon("\uE7BA", 15, "orange"), Column(2,
+                Text(p.Crash ? T("지난번에 WinCrew가 갑자기 꺼졌습니다", "WinCrew ended by itself last time") : T($"문제가 생겼습니다: {p.Topic.Text}", $"Something went wrong: {p.Topic.Text}"), Body, true),
+                Text(p.Crash ? T("어디서 꺼졌는지 적어 두었습니다. 알려 주시면 고칠 수 있습니다", "Where it happened is written down. Report it and it can be fixed") : text, Caption, false, "muted")).Pad(9) } },
+            Line(8, Quiet(T("문제 알리기", "Report"), () => m.SendReport(), "accentText"), IconButton("\uE711", T("닫기", "Close"), () => { m.Wrong = null; m.Draw(); }, 11))));
+    }
+
     /// <summary>A newer WinCrew is out, or has just taken the place of the older one</summary>
     /// <param name="narrow">In the panel there is room for one button only</param>
     static FrameworkElement? UpdateNote(Model m, bool narrow = false)
@@ -196,7 +211,9 @@ public static class Pages
             UI.Row(T("로그인할 때 열기", "Open at login"), T("창 없이 작업 표시줄에서 시작합니다", "Starts in the taskbar, without a window"), "\uE7E8", UI.Switch(m.AtLogin, T("로그인할 때 열기", "Open at login"), m.SetLogin)), Rule(),
             UI.Row(T("언어", "Language"), null, "\uE774", Segments(new[] { (false, "한국어"), (true, "English") }, Words.English, m.SetEnglish)), Rule(),
             NewVersions(m), Rule(),
-            UI.Row(T("새 버전이 나오면 알려 주기", "Tell me about new versions"), T("한 시간에 한 번 GitHub에서 버전 번호만 읽습니다", "Reads nothing but the version number on GitHub, once an hour"), "\uEA8F", UI.Switch(m.Prefs.TellNew, T("새 버전이 나오면 알려 주기", "Tell me about new versions"), v => m.Set(() => m.Prefs.TellNew = v))));
+            UI.Row(T("새 버전이 나오면 알려 주기", "Tell me about new versions"), T("한 시간에 한 번 GitHub에서 버전 번호만 읽습니다", "Reads nothing but the version number on GitHub, once an hour"), "\uEA8F", UI.Switch(m.Prefs.TellNew, T("새 버전이 나오면 알려 주기", "Tell me about new versions"), v => m.Set(() => m.Prefs.TellNew = v))), Rule(),
+            UI.Row(T("문제 알리기", "Report a problem"), T("메일 창에 버전과 최근 오류를 채워 둡니다. 보내기 전에 보고 고칠 수 있습니다", "Fills a mail with the version and the latest errors. You see all of it before you send it"), "\uE715",
+                Line(8, Quiet(T("내용 복사하기", "Copy the text"), () => m.SendReport(true)), Quiet(T("메일 쓰기", "Write a mail"), () => m.SendReport()))));
         var checks = Column(0, Text(T("WinCrew가 쓰는 시스템 기능을 하나씩 실제로 해 봅니다.", "Tries each part of Windows that WinCrew uses."), Caption, false, "muted"));
         foreach (var c in m.Checks)
         {
@@ -216,23 +233,21 @@ public static class Pages
         var words = Column(1, Text(T($"{Format.Size(m.Free)} 남음", $"{Format.Size(m.Free)} free"), Title, true, "text", false), Text(T($"지워도 되는 것 {bytes}", $"{bytes} may go"), Caption, false, "muted", false)); words.VerticalAlignment = VerticalAlignment.Center;
         var all = Column(12, Sides(8, new DockPanel { Children = { Alpaca("icon", 36), words.Pad(10) } }, Quiet(T("창으로 열기", "Open window"), open, icon: "\uE8A7")));
         void Add(FrameworkElement? e) { if (e == null) return; e.Margin = new Thickness(0, 12, 0, 0); all.Children.Add(e); }
-        Add(UpdateNote(m, true)); Add(DiskViews.OutcomeNote(m));
+        Add(TroubleNote(m)); Add(UpdateNote(m, true));
         if (m.Report is { } r)
         {
             Add(DiskViews.DiskBar(m, r));
-            var list = Column(0); foreach (var i in safe.Take(5)) { list.Children.Add(Rule()); list.Children.Add(DiskViews.ItemRow(m, i, true)); }
-            list.Children.Add(Rule()); Add(list);
-            if (safe.Count > 5) { string more = T($"나머지 {safe.Count - 5}가지와 전체 구성 보기", $"See {safe.Count - 5} more and everything else"); var b = Press(more, Text(more, Caption, true, "accentText", false), () => { m.Page = Page.Disk; open(); }); b.HorizontalAlignment = HorizontalAlignment.Left; Add(b); }
-            Add(DiskViews.CleanBar(m, m.ChosenSafe));
+            if (safe.Count > 0) Add(DiskViews.ItemList(m, safe));
+            if (safe.Count > 0 || m.Cleaning != null || m.Outcome != null) Add(DiskViews.CleanBar(m, m.ChosenSafe, open: open));
         }
-        var line = DiskViews.ScanLine(m); line.HorizontalAlignment = HorizontalAlignment.Right; Add(line);
+        var line = DiskViews.ScanLine(m); line.HorizontalAlignment = HorizontalAlignment.Right; Add(DiskViews.LargeFilesLink(m, open) is { } large ? Sides(8, large, line) : line);
         Add(BatteryViews.HungryNote(m, open));
         var awake = Box(AwakeSwitches(m), "surface", 12, 0, "border"); awake.Padding = new Thickness(12, 0, 12, 0); Add(awake);
         return new Border { Background = B("bg"), Padding = new Thickness(16), Width = 404, Child = all };
     }
 
     /// <summary>The first thing somebody sees who opened the downloaded file</summary>
-    public static FrameworkElement Setup(string? older, bool working, string? trouble, bool atLogin, Action<bool> setLogin, Action install, Action once)
+    public static FrameworkElement Setup(string? older, bool working, string? trouble, bool atLogin, Action<bool> setLogin, Action install, Action once, Action report)
     {
         string head = older == null ? T("WinCrew를 설치할까요?", "Install WinCrew?") : T("새 버전으로 바꿀까요?", "Replace the older version?");
         string note = older == null ? T("디스크를 비우고, 배터리를 많이 쓰는 프로그램을 끄고, 덮개를 덮어도 PC를 깨워 둡니다. 관리자 권한은 필요 없습니다.", "Frees the disk, turns off programs that drain the battery, and keeps the PC awake with the lid closed. No administrator needed.")
@@ -241,6 +256,6 @@ public static class Pages
         var title = Text(head, Display, true); title.TextAlignment = TextAlignment.Center; var line = Text(note, Lede, false, "muted"); line.TextAlignment = TextAlignment.Center;
         var go = Primary(working ? T("설치하는 중", "Installing") : older == null ? T("설치", "Install") : T("바꾸기", "Replace"), install, !working); go.IsDefault = true;
         var try1 = Quiet(T("설치하지 않고 열기", "Open without installing"), once, "muted", enabled: !working); try1.HorizontalAlignment = HorizontalAlignment.Center;
-        return new Border { Background = B("bg"), Width = 440, Padding = new Thickness(28, 24, 28, 24), Child = Column(14, picture, title, line, trouble == null ? null : Note("tintOrange", Text(trouble, Caption, false, "orange")), Card(UI.Row(T("로그인할 때 열기", "Open at login"), T("창 없이 작업 표시줄에서 시작합니다", "Starts in the taskbar, without a window"), "\uE7E8", UI.Switch(atLogin, T("로그인할 때 열기", "Open at login"), setLogin)), 10), go, try1) };
+        return new Border { Background = B("bg"), Width = 440, Padding = new Thickness(28, 24, 28, 24), Child = Column(14, picture, title, line, trouble == null ? null : Note("tintOrange", Sides(8, Text(trouble, Caption, false, "orange"), Quiet(T("문제 알리기", "Report"), report, "accentText"))), Card(UI.Row(T("로그인할 때 열기", "Open at login"), T("창 없이 작업 표시줄에서 시작합니다", "Starts in the taskbar, without a window"), "\uE7E8", UI.Switch(atLogin, T("로그인할 때 열기", "Open at login"), setLogin)), 10), go, try1) };
     }
 }

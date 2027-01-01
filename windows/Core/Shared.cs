@@ -2,16 +2,17 @@
 using System.Reflection;
 [assembly: AssemblyTitle("WinCrew")]
 [assembly: AssemblyProduct("WinCrew")]
-[assembly: AssemblyVersion("1.4.0.0")]
-[assembly: AssemblyFileVersion("1.4.0.0")]
+[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyFileVersion("1.0.0.0")]
 
 namespace Crew;
 
 public static class Shared
 {
     public const string Name = "WinCrew";
-    public const string Version = "1.4.0";
+    public const string Version = "1.0.0";
     public const string Page = "https://github.com/hello-mansoo/maccrew";
+    public const string Contact = "contact@teddy-kim.com";
     /// <summary>The public half of the key that releases are signed with</summary>
     public const string UpdateKey = "o4VRbaIcDUCTazZ3/wUguiI2S8vY56vLxs4008mFLpOw1QMac5oxFUsSB89DLHHx5U3L7SE1/R83e0XqLH6znWjUusWAX+UlsoTmGBU2OBJsiI+yhVY0d/jVFWfjsg1jnkxJYT5RnokCqkGIrmB5WXe4Zp4AvfMAjicpQtOYX8fzB+Uk7t2ykTU8/G9Zl+BUBdj0XUl++4rviCF+lNhOusuLbbry6qyZofdsh1xt+7nY0e9VSAu5mOY+JVPloyRXnVKwo00O4EWDLMNKmClE9HHxOvB/2RlAiAFShAaKzgu5OGAXNU8BBtQdD8GjUe0rsg14w0j4B6b/06+5MW7YFBOZNZctypzX2+yTFh9W/ZLYlzYedKTb7wzmIgKdNa7bQyrUVggt2WDD201Jbgk/hQlVtLZQ6mhTCtm5ZIzNpA/2fdZJfRhuDLAG4g7H7bu461O+bXNoZTZrtDyVVjeVTJD89K9CWm4G2nFlJiGBCt/XIkLiQpT7+akuJbKGoEVH";
 
