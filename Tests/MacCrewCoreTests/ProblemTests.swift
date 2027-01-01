@@ -53,6 +53,19 @@ import Testing
 }
 
 @Suite struct WildFolderTests {
+    /// Quitting, or a window that closes, may stop the measuring at any moment: it must end then, and not hang
+    @Test func measuringEndsWheneverItIsStopped() async {
+        let h = FakeHome(); for i in 0..<400 { h.file("a\(i % 9)/b\(i % 7)/c\(i % 5)/d\(i % 3)/e/f/g/\(i).txt") }
+        for round in 0..<300 {
+            let w = TreeWalker(roots: [h.home], threads: 6)
+            let ended = DispatchSemaphore(value: 0)
+            Thread.detachNewThread { _ = w.run(); ended.signal() }
+            if round % 10 > 0 { usleep(UInt32(round * 20)) }
+            w.cancel()
+            #expect(ended.wait(timeout: .now() + 10) == .success, "stopped after \(round * 20) µs")
+        }
+    }
+
     /// A copy that ran wild: folders in folders, deeper than a path can name. macOS itself may not remove such a one; then it is said, quickly, and nothing hangs.
     @Test func foldersInFoldersWithoutEndAreNoTrouble() {
         let h = FakeHome(); h.file("node_modules/a/x.js", kb: 100)

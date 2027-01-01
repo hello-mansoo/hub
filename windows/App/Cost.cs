@@ -100,7 +100,8 @@ public static class Cost
                 say.WriteLine($"    {w!.FoldersSoFar} folders");
                 s.Window?.Close();
                 // The measuring that WinCrew began by itself when its window opened
-                m.Ending(); while (m.Progress != null) await Task.Delay(200);
+                m.Ending(); for (int i = 0; i < 300 && m.Progress != null; i++) await Task.Delay(200);
+                if (m.Progress != null) Say("the measuring ends when it is stopped", false);
                 await Task.Delay(3500);
             }
             // Once in small, so that everything is loaded; what comes on top of that in the long run is what piles up

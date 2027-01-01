@@ -73,6 +73,18 @@ public class ProblemTests
         Assert.All(Enumerable.Range(0, 10_000).Select(_ => Folder(0.2)).ToList().Skip(5000), r => Assert.Equal(0, r));  // and it ends again
     }
 
+    /// <summary>Closing WinCrew may stop the measuring at any moment: it must end then, and not hang</summary>
+    [Fact] public async System.Threading.Tasks.Task MeasuringEndsWheneverItIsStopped()
+    {
+        using var h = new FakeHome(); for (int i = 0; i < 400; i++) h.Put($@"a{i % 9}\b{i % 7}\c{i % 5}\d{i % 3}\e\f\g\{i}.txt", 10);
+        for (int round = 0; round < 300; round++)
+        {
+            var w = new TreeWalker(new[] { new TreeWalker.Root(h.Home) }, threads: 4); var go = System.Threading.Tasks.Task.Run(() => w.Go());
+            if (round % 10 > 0) System.Threading.Thread.SpinWait(round * 2000);
+            w.Cancel(); Assert.Same(go, await System.Threading.Tasks.Task.WhenAny(go, System.Threading.Tasks.Task.Delay(10_000)));
+        }
+    }
+
     /// <summary>A copy that ran wild: folders in folders, far deeper than WinCrew goes down</summary>
     [Fact] public void ThousandsOfFoldersInFoldersAreNoTrouble()
     {

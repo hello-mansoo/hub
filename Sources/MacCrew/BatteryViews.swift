@@ -47,7 +47,7 @@ struct BatteryPage: View {
         HStack(spacing: 11) {
             Group {
                 if model.demo || !u.path.contains(".app") { Image(systemName: u.path.contains(".app") ? "app.fill" : "gearshape.fill").font(.system(size: 17)).foregroundStyle(UI.borderStrong) }
-                else { Image(nsImage: NSWorkspace.shared.icon(forFile: u.path)).resizable().scaledToFit() }
+                else { AppIcon(path: u.path) }
             }.frame(width: 24, height: 24)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {

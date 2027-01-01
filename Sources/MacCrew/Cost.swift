@@ -24,7 +24,7 @@ import MacCrewCore
 
     /// How long the screen stood still, and how long another program waits for one small piece of the disk
     private final class Watch: @unchecked Sendable {
-        var pause = 0.0, disk = 0.0, run = true, quiet = false, last = Date(), doing = "", during = "", where_ = ""
+        var pause = 0.0, disk = 0.0, run = true, quiet = false, last = Date(), doing = "", during = ""
         init(_ folder: String) {
             let t = Timer(timeInterval: 0.03, repeats: true) { [self] t in if quiet { return }; let n = Date(); let p = n.timeIntervalSince(last) - 0.03; if p > pause { pause = p; during = doing }; last = n; if !run { t.invalidate() } }
             RunLoop.main.add(t, forMode: .common)
@@ -34,20 +34,15 @@ import MacCrewCore
                 let f = open(path, O_RDWR | O_CREAT | O_TRUNC, 0o600); _ = fcntl(f, F_NOCACHE, 1); _ = fcntl(f, F_RDAHEAD, 0)
                 for i in 0..<pieces { pwrite(f, b, size, off_t(i * size)) }
                 _ = fcntl(f, F_FULLFSYNC)
-                while run { if quiet { usleep(200_000); continue }; let s = Date(); pread(f, b, size, off_t(Int.random(in: 0..<pieces) * size)); disk = max(disk, Date().timeIntervalSince(s)); look(); usleep(30_000) }
+                while run { if quiet { usleep(200_000); continue }; let s = Date(); pread(f, b, size, off_t(Int.random(in: 0..<pieces) * size)); disk = max(disk, Date().timeIntervalSince(s)); usleep(30_000) }
                 close(f); unlink(path)
             }
-        }
-        /// Once, when the screen stands still for most of a second: what the main thread does just then
-        private func look() {
-            guard where_.isEmpty, Date().timeIntervalSince(last) > 0.7 else { return }
-            where_ = "-"; let all = Shell.run("/usr/bin/sample", ["\(getpid())", "1", "-mayDie"], timeout: 20).out
-            where_ = all.components(separatedBy: "\n").drop { !$0.contains("main-thread") }.prefix(140).map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: "\n")
         }
         func again() { during = ""; pause = 0; disk = 0; last = Date() }
     }
 
     static func run(_ app: AppDelegate) async {
+        setvbuf(stdout, nil, _IOLBF, 0)
         let m = app.model, place = NSTemporaryDirectory() + "maccrew-cost", fm = FileManager.default
         try? fm.removeItem(atPath: place); try? fm.createDirectory(atPath: place, withIntermediateDirectories: true)
         // The very first time, programs load what they need from the disk
@@ -95,7 +90,8 @@ import MacCrewCore
             print("    \(sizeText(w.bytesSoFar)) measured")
             app.window?.close()
             // The measuring that MacCrew began by itself when its window opened
-            m.stopMeasuring(); while m.progress != nil { await rest(0.2) }
+            m.stopMeasuring(); let asked = Date(); while m.progress != nil, Date().timeIntervalSince(asked) < 60 { await rest(0.2) }
+            if m.progress != nil { say("the measuring ends when it is stopped", false) }
             await rest(3.5)
         }
         // Once in small, so that everything is loaded; what comes on top of that in the long run is what piles up
@@ -105,7 +101,6 @@ import MacCrewCore
         say("memory \(first.memory >> 20) → \(then.memory >> 20) MB", then.memory - first.memory < 40 << 20)
         say("open files \(first.files) → \(then.files), threads \(first.threads) → \(then.threads), windows \(first.windows) → \(then.windows)", then.files - first.files < 20 && then.threads - first.threads < 15 && then.windows - first.windows < 4)
         say("files of its own on the disk \(first.kept >> 10) → \(then.kept >> 10) KB", then.kept < 5 << 20)
-        if watch.where_.count > 1 { print("-- where the screen stood still first"); print(watch.where_) }
         watch.run = false; await rest(0.3); try? fm.removeItem(atPath: place)
         exit(bad ? 1 : 0)
     }

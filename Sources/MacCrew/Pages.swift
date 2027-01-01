@@ -195,7 +195,7 @@ struct ProgramsPage: View {
                     ForEach(model.barApps) { app in
                         if app != model.barApps.first { Line() }
                         HStack(spacing: 11) {
-                            Image(nsImage: model.demo ? UI.image("icon") : NSWorkspace.shared.icon(forFile: app.url.path)).resizable().frame(width: 24, height: 24)
+                            Group { if model.demo { Image(nsImage: UI.image("icon")).resizable() } else { AppIcon(path: app.url.path) } }.frame(width: 24, height: 24)
                             Text(app.name).font(UI.bodyBold).foregroundStyle(UI.text); Spacer()
                             Switch(on: app.running, name: app.name) { model.setBarApp(app, $0) }
                         }.padding(.vertical, 8)
