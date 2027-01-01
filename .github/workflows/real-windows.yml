@@ -1,5 +1,5 @@
 # The checks on a real Windows 10 and 11 in a virtual machine: GitHub itself only has the server editions and 11 on ARM.
-# Downloads Windows from Microsoft and sets it up first, so it takes most of an hour. Started by hand, before a release.
+# Downloads Windows from Microsoft and sets it up first, so it takes about a quarter of an hour. Started by hand, before a release.
 name: Real Windows
 on:
   workflow_dispatch:
@@ -29,7 +29,7 @@ jobs:
           - { version: "11", name: Windows 11 }
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
@@ -46,7 +46,7 @@ jobs:
         run: |
           docker run -d --name windows -e VERSION="$VERSION" -e DISK_SIZE=40G -e RAM_SIZE=8G -e CPU_CORES=4 --device=/dev/kvm --device=/dev/net/tun --cap-add NET_ADMIN -p 8006:8006 \
             -v "$PWD/vm/storage:/storage" -v "$PWD/vm/oem:/oem" -v "$PWD/vm/shared:/shared" --stop-timeout 30 dockurr/windows >/dev/null
-          for i in $(seq 1 320); do
+          for i in $(seq 1 180); do
             [ -f vm/shared/done.txt ] && break
             docker inspect -f '{{.State.Running}}' windows | grep -q true || { docker logs windows | tail -40; exit 1; }
             [ $((i % 12)) -eq 0 ] && { echo "$((i * 15 / 60)) min: $(docker logs windows 2>&1 | tail -1 | tr '\r' '\n' | tail -1 | cut -c1-150)"; ls vm/shared; }

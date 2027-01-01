@@ -1,5 +1,12 @@
 @echo off
-rem Runs inside the virtual machine of real-windows.yml, once, when Windows has been set up. Everything it says goes to the shared folder.
+rem Runs inside the virtual machine of real-windows.yml when Windows has been set up. Everything it says goes to the shared folder.
+rem The first sign-in only restarts: until it is over, Windows takes no icon beside the clock from any program.
+if "%1"=="again" goto again
+reg add "HKCU\Software\Microsoft\Windows\CurrentVersion\RunOnce" /v Crew /d "cmd /c start cmd /c C:\OEM\install.bat again" /f
+shutdown /r /t 5
+exit /b
+:again
+ping -n 60 127.0.0.1 >nul
 set OUT=%TEMP%\out
 set EXE=C:\OEM\WinCrew.exe
 mkdir %OUT%

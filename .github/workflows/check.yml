@@ -26,7 +26,7 @@ jobs:
         windows:
           - { name: "Server 2025 (the core of 11 24H2)", id: "2025", runner: windows-2025 }
           - { name: "Server 2022 (the core of 10 21H2)", id: "2022", runner: windows-2022 }
-          - { name: "11 on ARM", id: arm, runner: windows-11-arm }
+          - { name: "11 on ARM", id: arm, runner: windows-11-arm, icons: --no-icons }
         part: [tests, app]
     name: Windows ${{ matrix.windows.name }}, ${{ matrix.part }}
     runs-on: ${{ matrix.windows.runner }}
@@ -54,7 +54,7 @@ jobs:
       - name: The icon, the panel and the window, and how quick they stay while the disk is measured
         if: matrix.part == 'app' && !cancelled()
         timeout-minutes: 5
-        run: $EXE --try --measure && $EXE --try | head -2
+        run: $EXE --try --measure ${{ matrix.windows.icons }} && $EXE --try ${{ matrix.windows.icons }} | head -2
       - name: What it finds here
         if: matrix.part == 'app' && !cancelled()
         timeout-minutes: 3

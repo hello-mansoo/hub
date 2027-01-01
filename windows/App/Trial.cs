@@ -12,6 +12,9 @@ namespace Crew;
 /// <summary>WinCrew --try: the real icon, panel and window with the made-up PC, and how much they cost. --measure also measures the real disk meanwhile.</summary>
 public static class Trial
 {
+    /// <summary>--no-icons: a Windows that is known to take none. GitHub's Windows 11 stands in the screens of the first sign-in for ever.</summary>
+    static bool Icon(Shell s) => s.Tray.Shown || !Tray.Taskbar || Array.IndexOf(Environment.GetCommandLineArgs(), "--no-icons") >= 0;
+
     public static async void Run(Shell s, bool measure)
     {
         int bad = 0; var say = new System.IO.StreamWriter(Console.OpenStandardOutput()) { AutoFlush = true };
@@ -28,9 +31,9 @@ public static class Trial
             say.WriteLine($"Windows {SelfCheck.System}, {Environment.ProcessorCount} processors, drawing tier {System.Windows.Media.RenderCapability.Tier >> 16}, {(Environment.Is64BitProcess ? 64 : 32)} bit");
             var start = DateTime.Now - me.StartTime; s.ShowWindow(); await Rest(1);
             Say($"the window is open ({start.TotalMilliseconds:0} ms after the start)", Real(s.Window));
-            Say(Tray.Taskbar ? "the icon is beside the clock" + Where() : "this Windows runs without a taskbar, so there is no icon", s.Tray.Shown == Tray.Taskbar);
+            Say(Tray.Taskbar ? "the icon is beside the clock" + Where() : "this Windows runs without a taskbar, so there is no icon", Icon(s));
             // Explorer says this when it starts; the icon must come back by itself
-            Native.PostMessage(s.Tray.Handle, Native.RegisterWindowMessage("TaskbarCreated"), IntPtr.Zero, IntPtr.Zero); await Rest(0.3); Say("it is still there after Explorer started again", s.Tray.Shown == Tray.Taskbar);
+            Native.PostMessage(s.Tray.Handle, Native.RegisterWindowMessage("TaskbarCreated"), IntPtr.Zero, IntPtr.Zero); await Rest(0.3); Say("it is still there after Explorer started again", Icon(s));
 
             foreach (Page p in Enum.GetValues(typeof(Page))) { var w = s.Window!; s.Model.Page = p; w.Slowest = 0; s.Model.Draw(); await Rest(0.2); w.UpdateLayout(); Say($"the page {p} is drawn in {w.Slowest:0} ms", w.Slowest < 250); }
             s.Model.Page = Page.Battery; s.Model.Draw(); await Rest(0.2);
@@ -46,7 +49,7 @@ public static class Trial
             s.Model.SetLid(false); s.Model.SetScreen(false); await Rest(0.3); Say("and no longer when both are off", s.Tray.Picture.StartsWith("tray-off") && !s.Tray.Tip.Contains('·'));
             s.Model.SetIcon(false); await Rest(0.3); Say("the icon can be hidden", !s.Tray.Shown);
             Native.PostMessage(s.Tray.Handle, Tray.ShowMessage, IntPtr.Zero, IntPtr.Zero); await Rest(); Say("opening the app again brings the window", Real(s.Window));
-            s.Model.SetIcon(true); await Rest(0.6); Say("the icon comes back" + Where(), s.Tray.Shown == Tray.Taskbar);
+            s.Model.SetIcon(true); await Rest(0.6); Say("the icon comes back" + Where(), Icon(s));
 
             if (measure)
             {

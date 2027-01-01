@@ -43,7 +43,8 @@ public sealed class Tray : IDisposable
         if (want != picture) { var old = icon; icon = Load(want); picture = want; if (shown) Do(Modify); if (old != IntPtr.Zero) Native.DestroyIcon(old); }
         if (shown) Do(Modify); else Put();
     }
-    /// <summary>Right after the sign-in the taskbar may not be there yet, or too busy to answer: then again a little later, a few times</summary>
+    /// <summary>Right after the sign-in the taskbar may not be there yet, or too busy to answer: then again a little later, a few times, and after that with the ten-minute clock.
+    /// Windows takes no icon from any program while the screens of a first sign-in are open.</summary>
     void Put(int again = 5)
     {
         // A busy taskbar may say no and add it all the same. It refuses a second one, but then the first can be changed.
@@ -91,7 +92,7 @@ public sealed class Tray : IDisposable
             else if ((long)a == 0x12) PowerChanged?.Invoke(null);  // awake again
             handled = true; return (IntPtr)1;
         }
-        else if (m == 0x113) TenMinutes?.Invoke();
+        else if (m == 0x113) { if (wanted && !shown) Put(0); TenMinutes?.Invoke(); }
         else if (m == 0x1A && b != IntPtr.Zero && Marshal.PtrToStringUni(b) == "ImmersiveColorSet") ThemeChanged?.Invoke();
         else if (m == 0x16 && a != IntPtr.Zero) Ending?.Invoke();  // signing out or shutting down
         else if (m == taskbarCreated && wanted) Put();  // the taskbar is there now, or Explorer started again
