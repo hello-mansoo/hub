@@ -24,9 +24,12 @@ import MacCrewCore
 
     /// How long the screen stood still, and how long another program waits for one small piece of the disk
     private final class Watch: @unchecked Sendable {
-        var pause = 0.0, disk = 0.0, run = true, quiet = false, last = Date(), doing = "", during = ""
+        var pause = 0.0, disk = 0.0, run = true, last = Date(), doing = "", during = ""
+        /// While the screen stood still the longest: how long the machine did, and where the screen was
+        var machine = 0.0, place = ""; let still = Standstill()
+        var quiet = false { didSet { still.rest(quiet) } }
         init(_ folder: String) {
-            let t = Timer(timeInterval: 0.03, repeats: true) { [self] t in if quiet { return }; let n = Date(); let p = n.timeIntervalSince(last) - 0.03; if p > pause { pause = p; during = doing }; last = n; if !run { t.invalidate() } }
+            let t = Timer(timeInterval: 0.03, repeats: true) { [self] t in if quiet { return }; let n = Date(); let p = n.timeIntervalSince(last) - 0.03; if p > pause { pause = p; during = doing; machine = still.machine; place = still.place }; last = n; still.turn(); if !run { still.end(); t.invalidate() } }
             RunLoop.main.add(t, forMode: .common)
             let path = folder + "/needle"
             Thread.detachNewThread { [self] in
@@ -38,7 +41,7 @@ import MacCrewCore
                 close(f); unlink(path)
             }
         }
-        func again() { during = ""; pause = 0; disk = 0; last = Date() }
+        func again() { during = ""; pause = 0; disk = 0; machine = 0; place = ""; last = Date(); still.turn() }
     }
 
     static func run(_ app: AppDelegate) async {
@@ -51,11 +54,14 @@ import MacCrewCore
         func rest(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
         let watch = Watch(place); await rest(4)
         func number(_ x: Double, _ n: Int = 7, _ d: Int = 1) -> String { let s = String(format: "%.\(d)f", x); return String(repeating: " ", count: max(0, n - s.count)) + s }
-        func test(_ name: String, _ times: Int, share: Double = .infinity, _ act: (Int) async -> Void) async {
+        func test(_ name: String, _ times: Int, share: Double = .infinity, once: Bool = false, _ act: (Int) async -> Void) async {
             await rest(0.05); watch.again(); let a = now(), start = Date()
             // Without a breath now and then, a thousand small things would look like one long pause
             for i in 0..<times { await act(i); if i % 5 == 4 { await rest(0.001) } }
             await rest(0.03); let took = Date().timeIntervalSince(start) * 1000, b = now(), cpu = (b.cpu - a.cpu) * 1000, n = Double(times)
+            if watch.pause > 0.25 { print("    the screen stood still for \(number(watch.pause * 1000, 0, 0)) ms, a thread beside it that does nothing for \(number(watch.machine * 1000, 0, 0)) ms. It was \(watch.place.isEmpty ? "not seen" : watch.place)") }
+            // When that thread stopped as well, the whole machine did: GitHub's Macs are parts of a busy one. Then the same is done once more, and that counts.
+            if watch.pause > most, watch.machine > watch.pause / 2, !once { print("    The machine itself stood still. Once more:"); return await test(name, times, share: share, once: true, act) }
             say("\(name.padding(toLength: 46, withPad: " ", startingAt: 0)) ×\("\(times)".padding(toLength: 5, withPad: " ", startingAt: 0)) each \(number(took / n)) ms, processor \(number(cpu / n)) ms | longest pause of the screen \(number(watch.pause * 1000, 4, 0)) ms, of the disk for others \(number(watch.disk * 1000, 4, 0)) ms | disk \((b.disk - a.disk) >> 20) MB", watch.pause < most && cpu / took < share)
         }
         print("macOS \(SelfCheck.system), \(ProcessInfo.processInfo.activeProcessorCount) processors, \(ProcessInfo.processInfo.physicalMemory >> 30) GB of memory")
@@ -84,8 +90,9 @@ import MacCrewCore
                 await Task.detached { for d in 0..<500 { let p = "\(top)/p\(d % 25)/lib\(d)"; try? fm.createDirectory(atPath: p, withIntermediateDirectories: true); for f in 0..<20 { fm.createFile(atPath: "\(p)/\(f).js", contents: Data("module.exports = 1".utf8)) } } }.value
                 watch.again(); await Task.detached(priority: .utility) { try? fm.removeItem(atPath: top) }.value
             }
-            let w = Scanner.walker(full: DiskAccess.full())
+            var w = Scanner.walker(full: DiskAccess.full())
             await test(real ? "measuring the whole disk, up to 45 s" : "measuring the disk for 5 s", 1) { _ in
+                w = Scanner.walker(full: DiskAccess.full()); let w = w
                 let t = Task.detached(priority: .utility) { _ = Scanner.report(w, AppWatch.surroundings(), kept: []) }, stop = Task { try await Task.sleep(for: .seconds(real ? 45 : 5)); w.cancel() }
                 await t.value; stop.cancel()
             }
@@ -129,5 +136,56 @@ import MacCrewCore
         say("files of its own on the disk \(first.kept >> 10) → \(then.kept >> 10) KB", then.kept < 5 << 20)
         watch.run = false; await rest(0.3); try? fm.removeItem(atPath: place)
         exit(bad ? 1 : 0)
+    }
+}
+
+/// Says where the screen stood when it stood still, and whether the machine stood still with it.
+/// A thread that does nothing but look at the clock, as urgent as the screen, runs beside it: when that one stops too, it is not this app.
+final class Standstill: @unchecked Sendable {
+    private let main = mach_thread_self(), frames = UnsafeMutablePointer<UInt>.allocate(capacity: 64)
+    private var seen = ProcessInfo.processInfo.systemUptime, caught = false, run = true, waiting = false
+    /// Since the last turn of the screen: the longest stop of the thread beside it, and where the screen was
+    private(set) var machine = 0.0, place = ""
+
+    /// Call it on the main thread
+    init() {
+        let t = Thread { [self] in
+            var last = ProcessInfo.processInfo.systemUptime
+            while run {
+                usleep(waiting ? 200_000 : 10_000)
+                let n = ProcessInfo.processInfo.systemUptime
+                if waiting { last = n; seen = n; continue }
+                machine = max(machine, n - last - 0.01); last = n
+                if n - seen > 0.25, !caught { caught = true; place = look() }
+            }
+        }
+        t.qualityOfService = .userInteractive; t.start()
+    }
+    /// The screen has its turn
+    func turn() { seen = ProcessInfo.processInfo.systemUptime; machine = 0; caught = false; place = "" }
+    func rest(_ on: Bool) { waiting = on; turn() }
+    func end() { run = false }
+
+    private func look() -> String {
+        #if arch(arm64)
+        var info = thread_basic_info(), size = mach_msg_type_number_t(MemoryLayout<thread_basic_info>.size / 4)
+        _ = withUnsafeMutablePointer(to: &info) { $0.withMemoryRebound(to: integer_t.self, capacity: Int(size)) { thread_info(main, thread_flavor_t(THREAD_BASIC_INFO), $0, &size) } }
+        var state = arm_thread_state64_t(), count = mach_msg_type_number_t(MemoryLayout<arm_thread_state64_t>.size / 4), n = 0
+        // Nothing may be allocated while the screen is held: it may hold the lock for that
+        guard thread_suspend(main) == KERN_SUCCESS else { return "" }
+        let ok = withUnsafeMutablePointer(to: &state) { $0.withMemoryRebound(to: natural_t.self, capacity: Int(count)) { thread_get_state(main, ARM_THREAD_STATE64, $0, &count) } }
+        if ok == KERN_SUCCESS {
+            frames[0] = UInt(state.__pc); n = 1; var f = UInt(state.__fp)
+            while n < 64, f > 4096, f & 7 == 0, let p = UnsafePointer<UInt>(bitPattern: f) { let up = p[0]; frames[n] = p[1] & 0x7FFF_FFFF_FFFF; n += 1; if up <= f { break }; f = up }
+        }
+        thread_resume(main)
+        let names = (0..<n).compactMap { i -> String? in
+            var d = Dl_info(); guard let a = UnsafeRawPointer(bitPattern: frames[i]), dladdr(a, &d) != 0 else { return nil }
+            return (d.dli_fname.map { String(cString: $0).split(separator: "/").last.map(String.init) ?? "" } ?? "") + " " + (d.dli_sname.map { String(cString: $0) } ?? "?")
+        }
+        return (info.run_state == TH_STATE_RUNNING ? "working" : "waiting") + " in\n" + names.prefix(14).map { "      " + $0.prefix(110) }.joined(separator: "\n")
+        #else
+        return ""
+        #endif
     }
 }
