@@ -1,5 +1,5 @@
 import AppKit
-import HubCore
+import MacCrewCore
 import ServiceManagement
 import SwiftUI
 import UserNotifications
@@ -71,7 +71,7 @@ struct BarApp: Identifiable, Equatable {
     private var events: PowerEvents?
     private var slow: Timer?
     private var lidWasClosed = false
-    private var reportFile: URL { HubPaths.support.appendingPathComponent("report.json") }
+    private var reportFile: URL { CrewPaths.support.appendingPathComponent("report.json") }
 
     init(demo: Bool = false) {
         self.demo = demo
@@ -94,7 +94,7 @@ struct BarApp: Identifiable, Equatable {
         if let data = try? Data(contentsOf: reportFile), let old = try? JSONDecoder().decode(DiskReport.self, from: data) { take(old) }
         atLogin = SMAppService.mainApp.status == .enabled
         tick()
-        // Hub waits for macOS to call; it does not ask every few seconds. The one clock it has runs every ten minutes,
+        // MacCrew waits for macOS to call; it does not ask every few seconds. The one clock it has runs every ten minutes,
         // together with other timers of the Mac (tolerance), and takes a few milliseconds.
         events = PowerEvents { [weak self] in MainActor.assumeIsolated { self?.tick() } }
         slow = Timer.scheduledTimer(withTimeInterval: 600, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tenMinutes() } }
@@ -199,7 +199,7 @@ struct BarApp: Identifiable, Equatable {
 
     // MARK: awake
 
-    /// On because Hub turned it on and the loop is watching
+    /// On because MacCrew turned it on and the loop is watching
     var lidOn: Bool { power.sleepDisabled && (demo || LidAwake.currentFlag() != nil) }
     /// On, but nobody will turn it off again
     var lidStray: Bool { power.sleepDisabled && !lidOn && awakeStep != .asking }
@@ -363,7 +363,7 @@ extension AppWatch {
         let fm = FileManager.default, me = Bundle.main.bundleIdentifier
         let running = NSWorkspace.shared.runningApplications
         var found: [String: BarApp] = [:]
-        for folder in ["/Applications", HubPaths.home + "/Applications", HubPaths.home + "/Downloads"] {
+        for folder in ["/Applications", CrewPaths.home + "/Applications", CrewPaths.home + "/Downloads"] {
             for name in (try? fm.contentsOfDirectory(atPath: folder)) ?? [] where name.hasSuffix(".app") {
                 let url = URL(fileURLWithPath: folder + "/" + name)
                 guard let info = Bundle(url: url)?.infoDictionary, let id = info["CFBundleIdentifier"] as? String, id != me, found[id] == nil else { continue }

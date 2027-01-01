@@ -1,4 +1,4 @@
-import HubCore
+import MacCrewCore
 import SwiftUI
 
 struct PageHead<End: View>: View {
@@ -18,7 +18,7 @@ struct WindowView: View {
     var body: some View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 9) { Alpaca(name: "icon", width: 34); Text("Hub").font(UI.title).foregroundStyle(UI.text) }.padding(.horizontal, 8).padding(.bottom, 14)
+                HStack(spacing: 9) { Alpaca(name: "icon", width: 34); Text("MacCrew").font(UI.title).foregroundStyle(UI.text) }.padding(.horizontal, 8).padding(.bottom, 14)
                 side(.home, "house", t("한눈에", "Overview"), nil)
                 side(.disk, "internaldrive", t("디스크 정리", "Clean up"), model.items(.safe).isEmpty ? nil : sizeText(model.items(.safe).reduce(0) { $0 + $1.bytes }))
                 side(.battery, "battery.75percent", t("배터리", "Battery"), model.power.batteryPercent.map { "\($0)%" })
@@ -107,7 +107,7 @@ struct HomePage: View {
     }
     private var line: String {
         let bytes = model.items(.safe).reduce(0) { $0 + $1.bytes }
-        return model.report == nil ? t("무엇이 자리를 차지하는지 재고, 지워도 되는 것부터 보여 줍니다.", "Hub measures what takes the space and shows first what may go.")
+        return model.report == nil ? t("무엇이 자리를 차지하는지 재고, 지워도 되는 것부터 보여 줍니다.", "MacCrew measures what takes the space and shows first what may go.")
             : bytes == 0 ? t("지금 지울 것이 없습니다.", "Nothing to delete right now.") : t("지금 \(sizeText(bytes))는 지워도 됩니다. 필요해지면 앱이 다시 만듭니다.", "\(sizeText(bytes)) may go now. Apps make it again when they need it.")
     }
 }
@@ -115,19 +115,19 @@ struct HomePage: View {
 struct AwakeSwitches: View {
     @EnvironmentObject var model: Model
     var body: some View {
-        Row(title: t("덮개를 덮어도 계속 켜 두기", "Keep running with the lid closed"), note: note, icon: "laptopcomputer") {
-            Switch(on: model.power.sleepDisabled, name: t("덮개를 덮어도 계속 켜 두기", "Keep running with the lid closed"), busy: model.awakeStep == .asking) { model.setLid($0) }
+        Row(title: t("덮개를 덮어도 맥이 잠들지 않기", "Keep running with the lid closed"), note: note, icon: "laptopcomputer") {
+            Switch(on: model.power.sleepDisabled, name: t("덮개를 덮어도 맥이 잠들지 않기", "Keep running with the lid closed"), busy: model.awakeStep == .asking) { model.setLid($0) }
         }
         Line()
-        Row(title: t("화면 계속 켜 두기", "Keep the screen on"), note: t("덮개가 열려 있는 동안 화면이 꺼지지 않습니다", "While the lid is open, the screen does not turn off"), icon: "sun.max") {
-            Switch(on: model.screenOn, name: t("화면 계속 켜 두기", "Keep the screen on")) { model.setScreen($0) }
+        Row(title: t("덮개를 열어 둔 동안 화면 끄지 않기", "Keep the screen on while the lid is open"), note: t("위 설정과 따로 켭니다. 덮개를 덮으면 효과가 없습니다", "Works on its own. No effect once the lid is closed"), icon: "sun.max") {
+            Switch(on: model.screenOn, name: t("덮개를 열어 둔 동안 화면 끄지 않기", "Keep the screen on while the lid is open")) { model.setScreen($0) }
         }
     }
     private var note: String {
         if case .failed(let why) = model.awakeStep { return why }
         if let n = model.awakeNote { return n }
         if model.awakeStep == .asking { return t("비밀번호 창을 확인하세요", "Look for the password window") }
-        if model.lidStray { return t("Hub가 켠 것이 아니라서 저절로 꺼지지 않습니다. 끄려면 비밀번호가 필요합니다", "Not turned on by Hub, so nothing turns it off. Turning it off needs your password") }
+        if model.lidStray { return t("MacCrew가 켠 것이 아니라서 저절로 꺼지지 않습니다. 끄려면 비밀번호가 필요합니다", "Not turned on by MacCrew, so nothing turns it off. Turning it off needs your password") }
         if model.lidOn {
             let end = model.until.map { t("\($0.formatted(date: .omitted, time: .shortened))까지", "until \($0.formatted(date: .omitted, time: .shortened))") } ?? t("끌 때까지", "until you turn it off")
             return t("켜짐 · \(end) · 배터리 \(model.floor)%가 되면 꺼집니다", "On · \(end) · stops at \(model.floor)% battery")
@@ -156,8 +156,8 @@ struct AwakePage: View {
                     Row(title: t("덮으면 화면은 끄기", "Turn the screen off when closed"), note: t("맥은 계속 일하고 화면만 쉽니다", "The Mac works on, only the screen rests"), icon: "moon") { Switch(on: model.darkOnClose, name: t("덮으면 화면은 끄기", "Turn the screen off when closed")) { model.darkOnClose = $0 } }
                 }
             }
-            Text(t("켤 때 비밀번호를 한 번 묻습니다. 끌 때, 시간이 다 됐을 때, 배터리가 부족할 때, Hub가 꺼졌을 때는 묻지 않고 몇 초 안에 원래대로 돌아갑니다. 켜 둔 맥을 가방에 넣지 마세요. 열이 빠지지 않습니다.",
-                   "Turning it on asks for your password once. When you turn it off, the time is up, the battery is low or Hub is gone, it goes back within seconds without asking. Do not put a Mac that is kept awake into a bag: the heat cannot leave."))
+            Text(t("켤 때 비밀번호를 한 번 묻습니다. 끌 때, 시간이 다 됐을 때, 배터리가 부족할 때, MacCrew가 꺼졌을 때는 묻지 않고 몇 초 안에 원래대로 돌아갑니다. 켜 둔 맥을 가방에 넣지 마세요. 열이 빠지지 않습니다.",
+                   "Turning it on asks for your password once. When you turn it off, the time is up, the battery is low or MacCrew is gone, it goes back within seconds without asking. Do not put a Mac that is kept awake into a bag: the heat cannot leave."))
                 .font(UI.caption).foregroundStyle(UI.muted).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -238,7 +238,7 @@ struct SettingsPage: View {
     @EnvironmentObject var model: Model
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            PageHead(t("설정과 점검", "Settings and check"), "Hub \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") · macOS \(SelfCheck.system)") { EmptyView() }
+            PageHead(t("설정과 점검", "Settings and check"), "MacCrew \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") · macOS \(SelfCheck.system)") { EmptyView() }
             Card {
                 VStack(spacing: 0) {
                     Row(title: t("메뉴 막대에 아이콘 두기", "Icon in the menu bar"), note: t("꺼도 앱을 열면 이 창에서 모두 쓸 수 있습니다", "Without it, open the app: this window does everything"), icon: "menubar.rectangle") { Switch(on: model.showIcon, name: t("메뉴 막대 아이콘", "Menu bar icon")) { model.showIcon = $0 } }
@@ -254,7 +254,7 @@ struct SettingsPage: View {
                 Button(model.checking ? t("점검 중", "Checking") : t("점검하기", "Check")) { model.check() }.buttonStyle(QuietButton(tone: UI.accentText)).disabled(model.checking) }.padding(.top, 6)
             Card {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(t("Hub가 쓰는 시스템 기능을 하나씩 실제로 해 봅니다. 덮개 기능만은 비밀번호가 필요해 직접 켜서 확인합니다.", "Tries each part of macOS that Hub uses. Only the lid needs your password, so turn that on yourself to see.")).font(UI.caption).foregroundStyle(UI.muted).padding(.bottom, model.checks.isEmpty ? 0 : 8)
+                    Text(t("MacCrew가 쓰는 시스템 기능을 하나씩 실제로 해 봅니다. 덮개 기능만은 비밀번호가 필요해 직접 켜서 확인합니다.", "Tries each part of macOS that MacCrew uses. Only the lid needs your password, so turn that on yourself to see.")).font(UI.caption).foregroundStyle(UI.muted).padding(.bottom, model.checks.isEmpty ? 0 : 8)
                     ForEach(model.checks) { c in
                         Line()
                         HStack(spacing: 10) {
@@ -283,7 +283,7 @@ struct PopoverView: View {
                     Text(t("지워도 되는 것 \(sizeText(safe.reduce(0) { $0 + $1.bytes }))", "\(sizeText(safe.reduce(0) { $0 + $1.bytes })) may go")).font(UI.caption).monospacedDigit().foregroundStyle(UI.muted)
                 }
                 Spacer()
-                Button(action: openWindow) { Label(t("창으로 열기", "Open Hub"), systemImage: "macwindow") }.buttonStyle(QuietButton())
+                Button(action: openWindow) { Label(t("창으로 열기", "Open window"), systemImage: "macwindow") }.buttonStyle(QuietButton())
             }
             OutcomeNote()
             if let r = model.report {

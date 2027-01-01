@@ -1,4 +1,4 @@
-import HubCore
+import MacCrewCore
 import SwiftUI
 
 /// One thing on the disk. `compact` is the menu bar; the window adds where it is and what may be done.
@@ -90,7 +90,7 @@ struct AccessNote: View {
         if !model.access {
             VStack(alignment: .leading, spacing: 9) {
                 Text(t("권한을 켜면 바탕화면·다운로드의 큰 파일도 나옵니다", "Turn on Full Disk Access to see large files on the Desktop and in Downloads too")).font(UI.bodyBold).foregroundStyle(UI.text)
-                Text(t("지금은 캐시처럼 권한 없이 볼 수 있는 곳만 쟀습니다. 휴지통·동영상·아이폰 백업은 빠져 있습니다. Hub는 이름과 크기만 읽고, 비밀번호·메시지·메일 폴더는 권한이 있어도 열지 않습니다.", "Only places that need no permission were measured, such as caches. The Trash, movies and iPhone backups are missing. Hub reads names and sizes only, and never opens passwords, messages or mail, even with the permission."))
+                Text(t("지금은 캐시처럼 권한 없이 볼 수 있는 곳만 쟀습니다. 휴지통·동영상·아이폰 백업은 빠져 있습니다. MacCrew는 이름과 크기만 읽고, 비밀번호·메시지·메일 폴더는 권한이 있어도 열지 않습니다.", "Only places that need no permission were measured, such as caches. The Trash, movies and iPhone backups are missing. MacCrew reads names and sizes only, and never opens passwords, messages or mail, even with the permission."))
                     .font(UI.caption).foregroundStyle(UI.muted).fixedSize(horizontal: false, vertical: true)
                 Button(t("설정 열기", "Open Settings")) { model.askForAccess() }.buttonStyle(QuietButton(tone: UI.accentText))
             }.padding(13).frame(maxWidth: .infinity, alignment: .leading).background(UI.accentSoft, in: RoundedRectangle(cornerRadius: 12))
@@ -199,7 +199,7 @@ struct PartsList: View {
                         VStack(spacing: 5) {
                             ForEach(p.children) { c in
                                 Button { model.reveal([c.path]) } label: {
-                                    HStack { Text(HubPaths.short(c.path)).lineLimit(1).truncationMode(.middle); Spacer(); Text(sizeText(c.bytes)).monospacedDigit() }.font(UI.caption).foregroundStyle(UI.muted).contentShape(Rectangle())
+                                    HStack { Text(CrewPaths.short(c.path)).lineLimit(1).truncationMode(.middle); Spacer(); Text(sizeText(c.bytes)).monospacedDigit() }.font(UI.caption).foregroundStyle(UI.muted).contentShape(Rectangle())
                                 }.buttonStyle(.plain).help(t("Finder에서 보기", "Show in Finder"))
                             }
                         }.padding(.leading, 14).padding(.bottom, 12)

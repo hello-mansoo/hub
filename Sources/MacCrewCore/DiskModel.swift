@@ -82,7 +82,7 @@ public struct DiskReport: Codable, Equatable {
 
 public enum Volume {
     /// Total and free bytes of the disk the home folder is on, as `df` counts them
-    public static func now(_ path: String = HubPaths.home) -> (total: Int64, free: Int64) {
+    public static func now(_ path: String = CrewPaths.home) -> (total: Int64, free: Int64) {
         var s = statfs()
         guard statfs(path, &s) == 0 else { return (0, 0) }
         return (Int64(s.f_blocks) * Int64(s.f_bsize), Int64(s.f_bavail) * Int64(s.f_bsize))

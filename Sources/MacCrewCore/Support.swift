@@ -18,10 +18,10 @@ public func agoText(_ date: Date, now: Date = Date()) -> String {
     return t("\(s / 86400 / 30)달 전", "\(s / 86400 / 30) mo ago")
 }
 
-public enum HubPaths {
+public enum CrewPaths {
     public static let home = FileManager.default.homeDirectoryForCurrentUser.path
     public static var support: URL {
-        let url = URL(fileURLWithPath: home + "/Library/Application Support/Hub")
+        let url = URL(fileURLWithPath: home + "/Library/Application Support/MacCrew")
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         return url
     }

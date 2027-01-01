@@ -1,8 +1,8 @@
 import AppKit
-import HubCore
+import MacCrewCore
 import SwiftUI
 
-/// Takes the pictures of the README from the real screens with the made-up Mac: `Hub --film <folder> [--dark] [--korean]`.
+/// Takes the pictures of the README from the real screens with the made-up Mac: `MacCrew --film <folder> [--dark] [--korean]`.
 /// It draws into windows nobody sees, so nothing of this Mac can get into a picture.
 @MainActor enum Film {
     static func run(_ folder: String, dark: Bool, english: Bool) {

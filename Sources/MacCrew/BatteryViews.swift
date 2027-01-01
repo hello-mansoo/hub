@@ -1,5 +1,5 @@
 import AppKit
-import HubCore
+import MacCrewCore
 import SwiftUI
 
 struct BatteryPage: View {
@@ -31,7 +31,7 @@ struct BatteryPage: View {
                 }
             }
             if !model.banks.isEmpty { BankCard() }
-            Text(t("CPU를 오래 쓸수록 배터리가 빨리 닳습니다. Hub는 이 목록을 계속 지켜보지 않습니다. 화면을 열 때만 한 번 세고, 평소에는 10분에 한 번 수 밀리초만 깨어납니다.", "The longer a program uses the CPU, the faster the battery drains. Hub does not watch all the time: it counts when you open it, and otherwise wakes for a few milliseconds every ten minutes."))
+            Text(t("CPU를 오래 쓸수록 배터리가 빨리 닳습니다. MacCrew는 이 목록을 계속 지켜보지 않습니다. 화면을 열 때만 한 번 세고, 평소에는 10분에 한 번 수 밀리초만 깨어납니다.", "The longer a program uses the CPU, the faster the battery drains. MacCrew does not watch all the time: it counts when you open it, and otherwise wakes for a few milliseconds every ten minutes."))
                 .font(UI.caption).foregroundStyle(UI.muted).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
         }
         .confirmationDialog(t("\(closing?.name ?? "")을(를) 닫을까요?", "Close \(closing?.name ?? "")?"), isPresented: Binding(get: { closing != nil }, set: { if !$0 { closing = nil } }), presenting: closing) { u in

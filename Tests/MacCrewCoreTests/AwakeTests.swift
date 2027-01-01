@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import HubCore
+@testable import MacCrewCore
 
 /// Runs the real loop, not as root, against a stand-in for `pmset` that writes down what it was told.
 @Suite struct AwakeLoopTests {
@@ -8,7 +8,7 @@ import Testing
         let dir: String, program: Process
         var flag: String { dir + "/on-1" }
         init(battery: String = "Now drawing from 'AC Power'\n -InternalBattery-0 (id=1)\t80%; charged") throws {
-            dir = FileManager.default.temporaryDirectory.appendingPathComponent("hub awake \(UUID().uuidString)").path
+            dir = FileManager.default.temporaryDirectory.appendingPathComponent("crew awake \(UUID().uuidString)").path
             try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
             try battery.write(toFile: dir + "/batt", atomically: true, encoding: .utf8)
             try """
@@ -70,9 +70,9 @@ import Testing
         #expect(await s.settles(["1", "1"]))
     }
     @Test func aStrangeFlagFileTurnsItOff() async throws {
-        let s = try Stand(); try s.start("$(touch '/tmp/hub-owned') 20\n")
+        let s = try Stand(); try s.start("$(touch '/tmp/crew-owned') 20\n")
         #expect(await s.settles(["1", "0"]))
-        #expect(!FileManager.default.fileExists(atPath: "/tmp/hub-owned"))
+        #expect(!FileManager.default.fileExists(atPath: "/tmp/crew-owned"))
     }
 }
 
@@ -147,7 +147,7 @@ import Testing
     }
     /// The same loop with a folder of ours: it ends the program there and leaves the one beside it
     @Test func stopsOnlyWhatLivesInItsPlace() throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("hub bank \(UUID().uuidString)").path
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("crew bank \(UUID().uuidString)").path
         defer { try? FileManager.default.removeItem(atPath: dir) }
         // macOS kills a copy of its own /bin/sleep, so the stand-in is compiled here
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)

@@ -1,15 +1,16 @@
-<h1 align="center">Hub</h1>
+<h1 align="center">MacCrew</h1>
 
 <p align="center">
-  One small Mac app for the chores of a Mac: free up the disk, see what drains the battery,<br>
-  keep working with the lid closed, and switch your own little programs on and off.
+  <b>You do the work. The crew keeps your Mac ready.</b><br>
+  One small app that frees up the disk, shows what drains the battery, keeps the Mac running<br>
+  with the lid closed, and switches your own little programs on and off.
 </p>
 
 <p align="center">
-  <img src="docs/images/hub.gif" alt="Hub in use: choosing caches to delete, finding what drains the battery, turning bank security programs off, keeping the Mac awake" width="760">
+  <img src="docs/images/maccrew.gif" alt="MacCrew in use: choosing caches to delete, finding what drains the battery, turning bank security programs off, keeping the Mac awake" width="760">
 </p>
 
-<p align="center"><sub>Every name and number in these pictures is made up. They are taken from the real screens with <code>Hub --demo</code> data.</sub></p>
+<p align="center"><sub>Every name and number in these pictures is made up. They are taken from the real screens with <code>MacCrew --demo</code> data.</sub></p>
 
 <p align="center">
   <a href="#install-it-from-zero">Install</a> ·
@@ -67,8 +68,8 @@ If the number is lower, update the tools in **System Settings › General › So
 ### 3. Download the code
 
 ```bash
-git clone https://github.com/hello-mansoo/hub.git ~/hub
-cd ~/hub
+git clone https://github.com/hello-mansoo/maccrew.git ~/maccrew
+cd ~/maccrew
 ```
 
 ### 4. Build and install
@@ -80,7 +81,7 @@ cd ~/hub
 The first time takes a minute or two. The script
 
 1. compiles the code,
-2. puts the result into `dist/Hub.app`,
+2. puts the result into `dist/MacCrew.app`,
 3. makes a signing certificate that exists only on your Mac, and signs the app with it,
 4. copies it to the `Applications` folder in your home folder and opens it.
 
@@ -88,23 +89,23 @@ You now see an alpaca in the menu bar at the top right, and the window.
 
 ### 5. Give it the one permission it uses
 
-Hub finds caches without any permission. To see large files on the Desktop, in Downloads and in the Trash too:
+MacCrew finds caches without any permission. To see large files on the Desktop, in Downloads and in the Trash too:
 
-**System Settings › Privacy & Security › Full Disk Access** → turn on **Hub**. If it is not in the list, press **+** and choose `Applications/Hub.app` in your home folder. macOS then offers to reopen Hub.
+**System Settings › Privacy & Security › Full Disk Access** → turn on **MacCrew**. If it is not in the list, press **+** and choose `Applications/MacCrew.app` in your home folder. macOS then offers to reopen MacCrew.
 
-[What Hub can and cannot do with it](docs/PERMISSIONS.md)
+[What MacCrew can and cannot do with it](docs/PERMISSIONS.md)
 
 ### 6. Optional: start at login
 
-In Hub: **Settings and check › Open at login**.
+In MacCrew: **Settings and check › Open at login**.
 
 ### Later
 
 | To | Do |
 |---|---|
-| Update | `cd ~/hub && git pull && ./scripts/build.sh --install`. The permission stays, because the signature stays the same. |
+| Update | `cd ~/maccrew && git pull && ./scripts/build.sh --install`. The permission stays, because the signature stays the same. |
 | Check that everything works, for example after a macOS update | **Settings and check › Check** |
-| Uninstall | Turn off *Open at login* and *Stay awake*, quit Hub (right click on the icon), then delete `~/Applications/Hub.app`, `~/Library/Application Support/Hub` and `~/hub`. Bank programs you turned off stay off: turn them on first if you want them back. |
+| Uninstall | Turn off *Open at login* and *Stay awake*, quit MacCrew (right click on the icon), then delete `~/Applications/MacCrew.app`, `~/Library/Application Support/MacCrew` and `~/maccrew`. Bank programs you turned off stay off: turn them on first if you want them back. |
 
 ### When something goes wrong
 
@@ -112,13 +113,13 @@ In Hub: **Settings and check › Open at login**.
 |---|---|
 | `xcrun: error: invalid active developer path` | The tools from step 2 are missing, often after a macOS update. Run step 2 again. |
 | `permission denied: ./scripts/build.sh` | Run `chmod +x scripts/*.sh` once. |
-| The icon is not in the menu bar | The bar may be full, or the notch covers it. Open Hub from `~/Applications`: the window does everything the icon does. |
+| The icon is not in the menu bar | The bar may be full, or the notch covers it. Open MacCrew from `~/Applications`: the window does everything the icon does. |
 | *Close the app first* next to a cache | That app is running and uses its cache. Press *Close it*, or leave it. |
-| The permission is on, but Hub says it is off | Quit Hub and open it again. If that is not enough, remove Hub from the list with **−** and add it again. |
+| The permission is on, but MacCrew says it is off | Quit MacCrew and open it again. If that is not enough, remove MacCrew from the list with **−** and add it again. |
 
 ## How a Mac app is put together
 
-For people who know the web or nothing at all. Hub is a **native** app: written in Swift, with Apple's own SwiftUI for the screens. It is not an Electron app.
+For people who know the web or nothing at all. MacCrew is a **native** app: written in Swift, with Apple's own SwiftUI for the screens. It is not an Electron app.
 
 | | Electron app | Native app, like this one |
 |---|---|---|
@@ -131,8 +132,8 @@ An app that cleans the disk and watches the battery should not cost much of eith
 
 A few words you will meet:
 
-- **`Hub.app` is a folder.** Finder shows it as one thing. Right click › *Show Package Contents* and you see the program (`Contents/MacOS/Hub`), its pictures (`Contents/Resources`) and a note about it (`Contents/Info.plist`: name, version, identifier).
-- **Identifier.** `com.mansoo.hub` is the name macOS uses for the app inside, like a domain name.
+- **`MacCrew.app` is a folder.** Finder shows it as one thing. Right click › *Show Package Contents* and you see the program (`Contents/MacOS/MacCrew`), its pictures (`Contents/Resources`) and a note about it (`Contents/Info.plist`: name, version, identifier).
+- **Identifier.** `com.mansoo.hub` is the name macOS uses for the app inside, like a domain name. MacCrew was called Hub for its first day. The identifier stayed, because permissions hang on it.
 - **Signature.** A seal over the app. macOS ties permissions to it, so that a changed or swapped app does not inherit them. That is why the build makes one certificate and keeps using it.
 - **Permission (TCC).** macOS keeps some folders shut, even to your own programs, until you allow an app in System Settings.
 - **launchd.** The part of macOS that starts programs at login or at a set time. Each job is a small `.plist` file in a `LaunchAgents` folder. Bank programs use it to come back after every restart.
@@ -142,17 +143,17 @@ A few words you will meet:
 ```bash
 swift build                                   # compile while you work, a few seconds
 ./scripts/test.sh                             # all tests, a few seconds once it is compiled
-.build/debug/Hub --demo                       # open it with made-up data; deletes nothing
+.build/debug/MacCrew --demo                       # open it with made-up data; deletes nothing
 ./scripts/build.sh --install                  # the real app
 ```
 
 ```mermaid
 flowchart LR
-  subgraph Hub["Sources/Hub: what you see"]
+  subgraph MacCrew["Sources/MacCrew: what you see"]
     App["App.swift<br/>icon, panel, window"] --> Model["Model.swift<br/>state of the screens"]
     Pages["Pages, DiskViews, BatteryViews"] --> Model
   end
-  subgraph Core["Sources/HubCore: what it does, with tests"]
+  subgraph Core["Sources/MacCrewCore: what it does, with tests"]
     Walker["TreeWalker<br/>measures folders"] --> Catalog["Catalog + CacheRules<br/>may go, look first, keep"]
     Catalog --> Cleaner["Cleaner + DeleteRules<br/>checks again, deletes"]
     Awake["KeepAwake<br/>lid and screen"]
@@ -164,18 +165,18 @@ flowchart LR
 
 | To | Change |
 |---|---|
-| Teach it a new cache | One entry in `Sources/HubCore/CacheRules.swift` |
-| Shut one more private folder | One line in `Sources/HubCore/Privacy.swift` |
-| Add a bank program | One entry in `BankProgram.all` in `Sources/HubCore/Battery.swift` |
-| Put your own script into Hub | [One JSON file, no build](docs/ADD_A_TOOL.md) |
-| Change a colour or a size | `Sources/Hub/Theme.swift` |
+| Teach it a new cache | One entry in `Sources/MacCrewCore/CacheRules.swift` |
+| Shut one more private folder | One line in `Sources/MacCrewCore/Privacy.swift` |
+| Add a bank program | One entry in `BankProgram.all` in `Sources/MacCrewCore/Battery.swift` |
+| Put your own script into MacCrew | [One JSON file, no build](docs/ADD_A_TOOL.md) |
+| Change a colour or a size | `Sources/MacCrew/Theme.swift` |
 | Take the pictures on this page again | `./scripts/pictures.sh` |
 
-Useful from a terminal, all read-only: `Hub --scan`, `Hub --battery`, `Hub --check`. The program is `~/Applications/Hub.app/Contents/MacOS/Hub`.
+Useful from a terminal, all read-only: `MacCrew --scan`, `MacCrew --battery`, `MacCrew --check`. The program is `~/Applications/MacCrew.app/Contents/MacOS/MacCrew`.
 
 ## It should not drain the battery either
 
-Hub does not poll. macOS tells it when the lid or the power source changes. One timer runs every ten minutes, and macOS may shift it to run together with others. Measured on an M1 MacBook Air with the window open: 0.03 seconds of CPU in 45 seconds, 17 MB of memory. Reading the whole disk is the one heavy thing (about 75 seconds of CPU for 440 GB). It happens once a day at most by itself, only while plugged in, except for the very first time.
+MacCrew does not poll. macOS tells it when the lid or the power source changes. One timer runs every ten minutes, and macOS may shift it to run together with others. Measured on an M1 MacBook Air with the window open: 0.03 seconds of CPU in 45 seconds, 17 MB of memory. Reading the whole disk is the one heavy thing (about 75 seconds of CPU for 440 GB). It happens once a day at most by itself, only while plugged in, except for the very first time.
 
 ## Contributing
 

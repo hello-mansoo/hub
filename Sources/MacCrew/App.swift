@@ -1,6 +1,6 @@
 import AppKit
 import Combine
-import HubCore
+import MacCrewCore
 import SwiftUI
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWindowDelegate {
@@ -13,7 +13,7 @@ import SwiftUI
     init(model: Model) { self.model = model }
 
     func applicationDidFinishLaunching(_ n: Notification) {
-        // One Hub is enough: two icons confuse, and two would both look after the lid. The one already running shows its window.
+        // One MacCrew is enough: two icons confuse, and two would both look after the lid. The one already running shows its window.
         if !model.demo, let other = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "").first(where: { $0.processIdentifier != getpid() && $0.activationPolicy != .prohibited }), let url = other.bundleURL {
             NSWorkspace.shared.openApplication(at: url, configuration: .init()) { _, _ in DispatchQueue.main.async { exit(0) } }
             return
@@ -33,7 +33,7 @@ import SwiftUI
         if CommandLine.arguments.contains("--try") { Task { await tryOut() } }
     }
 
-    /// `Hub --try`: the real icon, panel and window with the made-up Mac. `--mouse` moves the real mouse to click, so not on a Mac in use.
+    /// `MacCrew --try`: the real icon, panel and window with the made-up Mac. `--mouse` moves the real mouse to click, so not on a Mac in use.
     private func tryOut() async {
         var bad = false
         func say(_ name: String, _ ok: Bool) { print(ok ? "✔" : "✘", name); if !ok { bad = true } }
@@ -56,7 +56,7 @@ import SwiftUI
         nonisolated(unsafe) var menu: NSMenu?
         let seen = NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { n in MainActor.assumeIsolated { menu = n.object as? NSMenu; menu?.perform(#selector(NSMenu.cancelTracking), with: nil, afterDelay: 0.3, inModes: [.eventTracking]) } }
         click(true); await rest(1.5); say("a right click opens the menu", menu?.items.count == 3); NotificationCenter.default.removeObserver(seen)
-        window?.close(); await rest(0.5); say("closing the window leaves Hub running", window?.isVisible == false && NSApp.activationPolicy() == .accessory)
+        window?.close(); await rest(0.5); say("closing the window leaves MacCrew running", window?.isVisible == false && NSApp.activationPolicy() == .accessory)
         model.showIcon = false; await rest(0.5); say("the icon can be hidden", item == nil)
         _ = applicationShouldHandleReopen(NSApp, hasVisibleWindows: false); await rest(0.5); say("opening the app again brings the window", window?.isVisible == true)
         model.showIcon = true; await rest(0.5); say("the icon comes back", item?.button?.window != nil)
@@ -74,7 +74,7 @@ import SwiftUI
         guard model.showIcon else { if let i = item { NSStatusBar.system.removeStatusItem(i); item = nil }; return }
         if item == nil {
             let i = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-            i.autosaveName = "hub"
+            i.autosaveName = "maccrew"
             // The button itself takes both clicks and no menu is attached: on macOS 27 an attached menu swallows the left click
             i.button?.target = self
             i.button?.action = #selector(clicked)
@@ -88,7 +88,7 @@ import SwiftUI
         image.size = NSSize(width: 18, height: 18); image.isTemplate = true
         item?.button?.image = image
         item?.button?.title = model.demo ? " Demo" : model.showFree ? " " + sizeText(model.free).replacingOccurrences(of: "\\.\\dGB", with: "GB", options: .regularExpression) : ""
-        item?.button?.setAccessibilityLabel(t("Hub, \(sizeText(model.free)) 남음", "Hub, \(sizeText(model.free)) free"))
+        item?.button?.setAccessibilityLabel(t("MacCrew, \(sizeText(model.free)) 남음", "MacCrew, \(sizeText(model.free)) free"))
     }
 
     @objc private func clicked() {
@@ -105,9 +105,9 @@ import SwiftUI
 
     private func showMenu() {
         let menu = NSMenu()
-        menu.addItem(withTitle: t("Hub 열기", "Open Hub"), action: #selector(showWindow), keyEquivalent: "").target = self
+        menu.addItem(withTitle: t("MacCrew 열기", "Open MacCrew"), action: #selector(showWindow), keyEquivalent: "").target = self
         menu.addItem(.separator())
-        menu.addItem(withTitle: t("Hub 종료", "Quit Hub"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(withTitle: t("MacCrew 종료", "Quit MacCrew"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         if let b = item?.button { menu.popUp(positioning: nil, at: NSPoint(x: 0, y: b.bounds.height + 5), in: b) }
     }
 
@@ -117,12 +117,12 @@ import SwiftUI
         popover.performClose(nil)
         if window == nil {
             let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1040, height: 740), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
-            w.title = "Hub"; w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden
+            w.title = "MacCrew"; w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden
             w.minSize = NSSize(width: 860, height: 560)
             w.isReleasedWhenClosed = false
             w.contentView = NSHostingView(rootView: WindowView().environmentObject(model))
             w.delegate = self
-            w.center(); w.setFrameAutosaveName("hub")
+            w.center(); w.setFrameAutosaveName("maccrew")
             window = w
         }
         // A Dock icon only while there is a window
@@ -140,7 +140,7 @@ import SwiftUI
             for (name, action, key) in items { m.addItem(withTitle: name, action: action, keyEquivalent: key) }
             let i = NSMenuItem(); i.submenu = m; bar.addItem(i)
         }
-        add("Hub", [(t("Hub 가리기", "Hide Hub"), #selector(NSApplication.hide(_:)), "h"), (t("Hub 종료", "Quit Hub"), #selector(NSApplication.terminate(_:)), "q")])
+        add("MacCrew", [(t("MacCrew 가리기", "Hide MacCrew"), #selector(NSApplication.hide(_:)), "h"), (t("MacCrew 종료", "Quit MacCrew"), #selector(NSApplication.terminate(_:)), "q")])
         add(t("편집", "Edit"), [(t("복사", "Copy"), #selector(NSText.copy(_:)), "c")])
         add(t("윈도우", "Window"), [(t("닫기", "Close"), #selector(NSWindow.performClose(_:)), "w"), (t("최소화", "Minimize"), #selector(NSWindow.performMiniaturize(_:)), "m")])
         NSApp.mainMenu = bar

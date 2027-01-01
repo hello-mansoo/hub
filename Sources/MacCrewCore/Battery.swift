@@ -2,7 +2,7 @@ import Foundation
 import IOKit
 
 /// Something running, added up by app. CPU time is counted by macOS from the start of a program, so one look is enough:
-/// Hub does not have to sit and watch, which would cost battery itself.
+/// MacCrew does not have to sit and watch, which would cost battery itself.
 public struct ProgramUse: Identifiable, Equatable {
     public var id: String { path }
     public var name: String
@@ -26,7 +26,7 @@ public struct ProgramUse: Identifiable, Equatable {
 public enum Programs {
     public struct Process: Equatable { public var pid: Int32, uid: UInt32, cpu: TimeInterval, age: TimeInterval, path: String }
 
-    /// `ps` may look at programs of other users (the bank programs run as root); Hub itself may not
+    /// `ps` may look at programs of other users (the bank programs run as root); MacCrew itself may not
     public static func processes() -> [Process] { parse(Shell.run("/bin/ps", ["-axww", "-o", "pid=,uid=,time=,etime=,comm="], timeout: 10).out) }
 
     public static func parse(_ out: String) -> [Process] {
@@ -86,7 +86,7 @@ public enum Known {
         "Finder": Words("파일 창과 바탕화면", "File windows and the desktop"), "Docker": Words("컨테이너가 켜져 있으면 계속 씁니다", "Keeps working while containers run"),
         "claude": Words("Claude Code 세션", "Claude Code sessions"), "node": Words("JavaScript 프로그램", "JavaScript programs"),
     ]
-    /// May be closed from Hub: an app of this user, never a part of macOS that the Mac needs
+    /// May be closed from MacCrew: an app of this user, never a part of macOS that the Mac needs
     public static func closable(_ u: ProgramUse) -> Bool {
         guard u.mine, u.path.hasPrefix("/") else { return false }
         if u.path.hasPrefix("/System/") { return u.name == "Storage" && u.path.hasSuffix(".appex") }
@@ -191,7 +191,7 @@ public enum Banks {
     public static func set(_ programs: [BankProgram], on: Bool, minutes: Int? = nil) -> LidAwake.Failure? {
         let text = script(programs, on: on, minutes: minutes)
         let root = programs.contains { $0.jobs.contains(where: \.system) }
-        let prompt = on ? t("Hub가 은행 보안 프로그램을 켜려고 합니다.", "Hub wants to start the bank security programs.") : t("Hub가 은행 보안 프로그램을 끄려고 합니다.", "Hub wants to stop the bank security programs.")
+        let prompt = on ? t("MacCrew가 은행 보안 프로그램을 켜려고 합니다.", "MacCrew wants to start the bank security programs.") : t("MacCrew가 은행 보안 프로그램을 끄려고 합니다.", "MacCrew wants to stop the bank security programs.")
         let r = root ? Shell.run("/usr/bin/osascript", ["-e", LidAwake.appleScript(text, prompt: prompt)], timeout: 300) : Shell.run("/bin/sh", ["-c", text], timeout: 30)
         return r.ok ? nil : r.err.contains("-128") ? .cancelled : .failed(r.err.trimmingCharacters(in: .whitespacesAndNewlines))
     }

@@ -1,12 +1,12 @@
 import Foundation
-@testable import HubCore
+@testable import MacCrewCore
 
 /// A made-up home folder. Nothing in these tests touches the real one.
 final class FakeHome {
     let home: String
     init() {
         Words.english = false
-        let base = FileManager.default.temporaryDirectory.appendingPathComponent("hub-test-\(UUID().uuidString)").path
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("crew-test-\(UUID().uuidString)").path
         try! FileManager.default.createDirectory(atPath: base, withIntermediateDirectories: true)
         let real = realpath(base, nil)!; defer { free(real) }
         home = String(cString: real)

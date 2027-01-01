@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import HubCore
+@testable import MacCrewCore
 
 @Suite struct WalkerTests {
     func du(_ p: String) -> Int64 { Int64(Shell.run("/usr/bin/du", ["-sk", p]).out.split(separator: "\t")[0])! * 1024 }

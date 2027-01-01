@@ -1,5 +1,5 @@
 import Foundation
-import HubCore
+import MacCrewCore
 
 /// A made-up Mac for pictures and for trying the screens. It reads and deletes nothing.
 @MainActor enum Demo {

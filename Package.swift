@@ -2,12 +2,12 @@
 import PackageDescription
 
 let package = Package(
-    name: "Hub",
+    name: "MacCrew",
     platforms: [.macOS(.v15)],
     targets: [
-        .target(name: "HubCore"),
-        .executableTarget(name: "Hub", dependencies: ["HubCore"]),
-        .testTarget(name: "HubCoreTests", dependencies: ["HubCore"]),
+        .target(name: "MacCrewCore"),
+        .executableTarget(name: "MacCrew", dependencies: ["MacCrewCore"]),
+        .testTarget(name: "MacCrewCoreTests", dependencies: ["MacCrewCore"]),
     ],
     swiftLanguageModes: [.v5]
 )

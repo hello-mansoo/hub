@@ -31,10 +31,10 @@ public struct Job: Identifiable, Equatable {
 }
 
 public enum Jobs {
-    public static let folder = HubPaths.home + "/Library/LaunchAgents"
+    public static let folder = CrewPaths.home + "/Library/LaunchAgents"
     static var domain: String { "gui/\(getuid())" }
 
-    public static func read(folder: String = Jobs.folder, home: String = HubPaths.home) -> [Job] {
+    public static func read(folder: String = Jobs.folder, home: String = CrewPaths.home) -> [Job] {
         let names = ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).filter { $0.hasSuffix(".plist") }.sorted()
         return names.compactMap { name in
             let path = folder + "/" + name

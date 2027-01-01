@@ -29,7 +29,7 @@ public struct Cleaner {
 
     public init(rules: DeleteRules = DeleteRules(), running: @escaping () -> Set<String>, busyPaths: @escaping () -> Set<String>? = { Usage.openFolders() },
                 trash: @escaping (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) },
-                log: URL? = HubPaths.support.appendingPathComponent("cleanup-log.jsonl")) {
+                log: URL? = CrewPaths.support.appendingPathComponent("cleanup-log.jsonl")) {
         self.rules = rules; self.running = running; self.busyPaths = busyPaths; self.trash = trash; self.log = log
     }
 
@@ -104,7 +104,7 @@ public struct Cleaner {
 
 public enum Usage {
     /// Folders some program of mine works in now (its current folder, or a program file it runs).
-    /// nil when `lsof` did not finish. Its answer can never be empty, because Hub itself is in it.
+    /// nil when `lsof` did not finish. Its answer can never be empty, because MacCrew itself is in it.
     public static func openFolders() -> Set<String>? {
         let r = Shell.run("/usr/sbin/lsof", ["-nP", "-w", "-u", "\(getuid())", "-a", "-d", "cwd,txt", "-Fn"], timeout: 30)
         guard r.status != 124, r.status != 127, r.out.contains("\nn/") else { return nil }
@@ -114,7 +114,7 @@ public enum Usage {
 
 public enum Docker {
     public static var path: String? {
-        ["/usr/local/bin/docker", "/opt/homebrew/bin/docker", HubPaths.home + "/.docker/bin/docker"].first { FileManager.default.isExecutableFile(atPath: $0) }
+        ["/usr/local/bin/docker", "/opt/homebrew/bin/docker", CrewPaths.home + "/.docker/bin/docker"].first { FileManager.default.isExecutableFile(atPath: $0) }
     }
     /// What `docker system df` says may go: (build cache, unnamed images). nil when Docker is off.
     public static func reclaimable() -> (build: Int64, dangling: Int64)? {

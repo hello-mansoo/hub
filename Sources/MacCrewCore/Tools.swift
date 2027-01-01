@@ -1,7 +1,7 @@
 import Foundation
 
-/// A small program Hub looks after. Any script or app can join by putting a JSON file into
-/// `~/Library/Application Support/Hub/tools` (docs/ADD_A_TOOL.md); Hub itself does not have to be built again.
+/// A small program MacCrew looks after. Any script or app can join by putting a JSON file into
+/// `~/Library/Application Support/MacCrew/tools` (docs/ADD_A_TOOL.md); MacCrew itself does not have to be built again.
 public struct Tool: Codable, Identifiable, Equatable {
     public var id: String
     public var name: String
@@ -30,11 +30,11 @@ public struct Tool: Codable, Identifiable, Equatable {
         if (start == nil) != (stop == nil) || (start != nil && status == nil) { return t("start, stop, status는 함께 있어야 합니다", "start, stop and status belong together") }
         return nil
     }
-    public static func expand(_ s: String) -> String { s.hasPrefix("~/") ? HubPaths.home + s.dropFirst(1) : s }
+    public static func expand(_ s: String) -> String { s.hasPrefix("~/") ? CrewPaths.home + s.dropFirst(1) : s }
 }
 
 /// macOS gives a program the permissions of the app that started it. A tool is somebody else's program behind a JSON file any
-/// program can write, so with Hub's Full Disk Access it could read everything. This starts it as an app of its own, with only
+/// program can write, so with MacCrew's Full Disk Access it could read everything. This starts it as an app of its own, with only
 /// the permissions it was given itself. The call is not in Apple's headers (Chromium, LLDB and Qt Creator use it too):
 /// when it is missing one day, tools do not start, and the self check says so.
 public enum Apart {
@@ -61,7 +61,7 @@ public enum Apart {
 }
 
 public enum Tools {
-    public static var folder: URL { HubPaths.support.appendingPathComponent("tools") }
+    public static var folder: URL { CrewPaths.support.appendingPathComponent("tools") }
 
     public static func read(_ folder: URL = Tools.folder) -> (tools: [Tool], problems: [String]) {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -75,7 +75,7 @@ public enum Tools {
         return (tools, problems)
     }
 
-    /// Hub's own program file, set by the app. A tool is started through it (`Apart`), so that it does not get Hub's permissions.
+    /// MacCrew's own program file, set by the app. A tool is started through it (`Apart`), so that it does not get MacCrew's permissions.
     public nonisolated(unsafe) static var through: String?
 
     public static func run(_ command: [String], timeout: TimeInterval = 15) -> ShellResult {

@@ -3,7 +3,7 @@ import IOKit
 import IOKit.ps
 import IOKit.pwr_mgt
 
-/// What the system says now, not what Hub asked for.
+/// What the system says now, not what MacCrew asked for.
 public struct PowerState: Equatable {
     /// `pmset disablesleep 1` is in force: closing the lid does not put the Mac to sleep
     public var sleepDisabled = false
@@ -43,8 +43,8 @@ public struct PowerState: Equatable {
 /// Keeps the Mac running with the lid closed.
 ///
 /// `pmset disablesleep` needs an administrator, and nobody can type a password on a closed Mac. So the one password that turns
-/// it on also starts a small root loop that turns it off again by itself: when Hub says so (the flag file is gone), when the time is up,
-/// when the battery is low, or when Hub is gone for any reason. Nothing is installed and no rule is left behind.
+/// it on also starts a small root loop that turns it off again by itself: when MacCrew says so (the flag file is gone), when the time is up,
+/// when the battery is low, or when MacCrew is gone for any reason. Nothing is installed and no rule is left behind.
 public struct LidAwake {
     public struct Options: Equatable {
         /// 0 means until turned off
@@ -67,7 +67,7 @@ public struct LidAwake {
 
     /// The script root runs. Every 5 seconds it only looks whether the flag is there; the rest, which starts other programs, waits for
     /// each 12th time, so that keeping the Mac awake does not cost the battery it watches. It takes nothing from the flag file but two numbers, and writes nothing where a user could point it elsewhere.
-    public static func script(flag: String, pid: Int32, program: String = "Hub", pmset: String = "/usr/bin/pmset", every: Double = 5, full: Int = 12) -> String {
+    public static func script(flag: String, pid: Int32, program: String = "MacCrew", pmset: String = "/usr/bin/pmset", every: Double = 5, full: Int = 12) -> String {
         """
         F=\(quote(flag)); P=\(pid); N=\(quote(program)); PM=\(quote(pmset))
         "$PM" -a disablesleep 1 || exit 1
@@ -108,9 +108,9 @@ public struct LidAwake {
 
     public enum Failure: Error, Equatable { case cancelled, failed(String), didNotHold }
 
-    public static var flagFolder: URL { HubPaths.support.appendingPathComponent("awake") }
+    public static var flagFolder: URL { CrewPaths.support.appendingPathComponent("awake") }
 
-    /// The flag of the loop that runs for this Hub, if there is one
+    /// The flag of the loop that runs for this MacCrew, if there is one
     public static func currentFlag() -> URL? {
         (try? FileManager.default.contentsOfDirectory(at: flagFolder, includingPropertiesForKeys: nil))?.first { $0.lastPathComponent == "on-\(getpid())" }
     }
@@ -124,7 +124,7 @@ public struct LidAwake {
         for _ in 0..<24 where PowerState.read().sleepDisabled { usleep(300_000) }
         let flag = flagFolder.appendingPathComponent("on-\(getpid())")
         guard (try? flagText(o).write(to: flag, atomically: true, encoding: .utf8)) != nil else { return .failed(t("설정 파일을 만들지 못했습니다", "The settings file could not be written")) }
-        let r = Shell.run("/usr/bin/osascript", ["-e", appleScript(script(flag: flag.path, pid: getpid()), prompt: t("Hub가 덮개를 덮어도 맥이 잠들지 않게 하려고 합니다.", "Hub wants to keep this Mac running with the lid closed."))], timeout: 300)
+        let r = Shell.run("/usr/bin/osascript", ["-e", appleScript(script(flag: flag.path, pid: getpid()), prompt: t("MacCrew가 덮개를 덮어도 맥이 잠들지 않게 하려고 합니다.", "MacCrew wants to keep this Mac running with the lid closed."))], timeout: 300)
         guard r.ok else {
             try? fm.removeItem(at: flag)
             return r.err.contains("-128") ? .cancelled : .failed(r.err.trimmingCharacters(in: .whitespacesAndNewlines))
@@ -146,12 +146,12 @@ public struct LidAwake {
     /// For a setting no loop of ours looks after (another program, or a restart in between): asks for the password.
     public static func forceOff() -> Failure? {
         turnOff()
-        let r = Shell.run("/usr/bin/osascript", ["-e", appleScript("/usr/bin/pmset -a disablesleep 0", prompt: t("Hub가 덮개를 덮으면 맥이 다시 잠들게 하려고 합니다.", "Hub wants this Mac to sleep again when the lid closes."))], timeout: 300)
+        let r = Shell.run("/usr/bin/osascript", ["-e", appleScript("/usr/bin/pmset -a disablesleep 0", prompt: t("MacCrew가 덮개를 덮으면 맥이 다시 잠들게 하려고 합니다.", "MacCrew wants this Mac to sleep again when the lid closes."))], timeout: 300)
         return r.ok ? nil : r.err.contains("-128") ? .cancelled : .failed(r.err.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 }
 
-/// Keeps the screen on while the lid is open. No password; ends with Hub.
+/// Keeps the screen on while the lid is open. No password; ends with MacCrew.
 public final class ScreenAwake {
     private var id: IOPMAssertionID = 0
     public private(set) var on = false
@@ -159,7 +159,7 @@ public final class ScreenAwake {
     public func set(_ want: Bool) {
         if want == on { return }
         if want {
-            on = IOPMAssertionCreateWithName(kIOPMAssertPreventUserIdleDisplaySleep as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn), "Hub: 화면 켜 두기" as CFString, &id) == kIOReturnSuccess
+            on = IOPMAssertionCreateWithName(kIOPMAssertPreventUserIdleDisplaySleep as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn), "MacCrew: 화면 켜 두기" as CFString, &id) == kIOReturnSuccess
         } else {
             IOPMAssertionRelease(id); on = false
         }

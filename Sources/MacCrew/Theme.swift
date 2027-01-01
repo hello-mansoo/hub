@@ -1,5 +1,5 @@
 import AppKit
-import HubCore
+import MacCrewCore
 import SwiftUI
 
 /// Colours and sizes of Mansoo Wiki and Teddistory (`src/styles/tokens.css`), each with its dark twin.

@@ -1,4 +1,4 @@
-// Draws the alpaca of Hub into Resources/*.svg: `node scripts/draw-alpaca.mjs`.
+// Draws the alpaca of MacCrew into Resources/*.svg: `node scripts/draw-alpaca.mjs`.
 // The same character reads in Mansoo Wiki (blue scarf) and writes in Teddistory (orange). Here it looks after the Mac, in green.
 import { mkdirSync, writeFileSync } from 'node:fs';
 

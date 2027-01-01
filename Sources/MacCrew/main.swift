@@ -1,5 +1,5 @@
 import AppKit
-import HubCore
+import MacCrewCore
 
 Tools.through = Bundle.main.executablePath
 if CommandLineMode.run(CommandLine.arguments) { exit(0) }

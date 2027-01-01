@@ -1,6 +1,6 @@
 import Foundation
 
-/// Tries everything Hub leans on in macOS, for the day after an update. Changes nothing outside a folder of its own.
+/// Tries everything MacCrew leans on in macOS, for the day after an update. Changes nothing outside a folder of its own.
 public struct Check: Identifiable, Equatable {
     public enum Result { case good, look, bad }
     public var id: String { name.en }
@@ -21,7 +21,7 @@ public enum SelfCheck {
         let fm = FileManager.default
 
         // Sizes: a folder of our own, measured by us and by du
-        let own = HubPaths.home + "/Library/Caches/com.mansoo.hub.check"
+        let own = CrewPaths.home + "/Library/Caches/com.mansoo.hub.check"
         try? fm.removeItem(atPath: own)
         try? fm.createDirectory(atPath: own + "/a/b", withIntermediateDirectories: true)
         for i in 1...5 { fm.createFile(atPath: own + "/a/b/\(i)", contents: Data(repeating: 1, count: i * 100_000)) }
@@ -50,12 +50,12 @@ public enum SelfCheck {
         add(Words("자동 작업 파일", "Login job files"), marked.isEmpty, Words("macOS 27이 막는 격리 표시가 없습니다", "None carries the quarantine mark macOS 27 refuses"),
             Words("격리 표시가 있어 macOS 27에서 켜지지 않습니다: ", "Will not load on macOS 27, quarantine mark: ") + marked.map(\.label).joined(separator: ", "), or: .look)
 
-        if let hub = Tools.through {
-            add(Words("도구에 권한 넘기지 않기", "Keeping permissions from tools"), Tools.run([hub, "--responsible"]).ok && !Shell.run(hub, ["--responsible"]).ok, Words("도구는 Hub의 권한 없이 실행됩니다", "Tools run without Hub's permissions"), Words("도구를 따로 실행할 수 없어 도구가 켜지지 않습니다", "Tools cannot be started apart, so they stay off"))
+        if let me = Tools.through {
+            add(Words("도구에 권한 넘기지 않기", "Keeping permissions from tools"), Tools.run([me, "--responsible"]).ok && !Shell.run(me, ["--responsible"]).ok, Words("도구는 MacCrew의 권한 없이 실행됩니다", "Tools run without MacCrew's permissions"), Words("도구를 따로 실행할 수 없어 도구가 켜지지 않습니다", "Tools cannot be started apart, so they stay off"))
         }
         if Bundle.main.bundlePath.hasSuffix(".app") {
             let sign = Shell.run("/usr/bin/codesign", ["--verify", "--strict", Bundle.main.bundlePath], timeout: 10)
-            add(Words("앱 서명", "Signature"), sign.ok, Words("온전합니다", "Intact"), Words("서명이 깨졌습니다. 다시 설치하세요", "Broken. Install Hub again"))
+            add(Words("앱 서명", "Signature"), sign.ok, Words("온전합니다", "Intact"), Words("서명이 깨졌습니다. 다시 설치하세요", "Broken. Install MacCrew again"))
         }
         return all
     }

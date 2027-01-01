@@ -1,6 +1,6 @@
 import Foundation
 
-/// A cache Hub knows by name. To teach it another one, add a line: the list, the last check before deleting
+/// A cache MacCrew knows by name. To teach it another one, add a line: the list, the last check before deleting
 /// and the test that compares the two all read this table.
 public struct CacheRule {
     public var id: String

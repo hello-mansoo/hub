@@ -1,13 +1,13 @@
 import Foundation
 
-/// The only places Hub may delete from for good (`refusal`), and the only ones it may move to the Trash (`trashRefusal`).
-/// Checked when a list is made and again right before each delete. Hub deletes as the person, never as root,
+/// The only places MacCrew may delete from for good (`refusal`), and the only ones it may move to the Trash (`trashRefusal`).
+/// Checked when a list is made and again right before each delete. MacCrew deletes as the person, never as root,
 /// so macOS itself refuses everything that belongs to the system or to another account.
 public struct DeleteRules {
     let home: String
     let scratch: String
 
-    public init(home: String = HubPaths.home, scratch: String = "/private/tmp/claude-\(getuid())") {
+    public init(home: String = CrewPaths.home, scratch: String = "/private/tmp/claude-\(getuid())") {
         self.home = home; self.scratch = scratch
     }
 
@@ -23,7 +23,7 @@ public struct DeleteRules {
     private func check(_ path: String, _ allowed: (String) -> Bool) -> Words? {
         let parts = path.split(separator: "/", omittingEmptySubsequences: false).dropFirst()
         if !path.hasPrefix("/") || parts.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." }) { return Words("경로가 올바르지 않습니다", "Not a proper path") }
-        guard allowed(path) else { return Words("지워도 되는 자리가 아닙니다", "Not a place Hub may delete from") }
+        guard allowed(path) else { return Words("지워도 되는 자리가 아닙니다", "Not a place MacCrew may delete from") }
         var s = stat()
         guard lstat(path, &s) == 0 else { return nil }  // gone already
         if s.st_mode & S_IFMT == S_IFLNK { return Words("다른 곳을 가리키는 링크입니다", "A link to another place") }

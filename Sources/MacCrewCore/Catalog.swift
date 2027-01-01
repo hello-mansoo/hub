@@ -7,7 +7,7 @@ public struct RunningApp: Equatable {
 
 /// Everything the rules look at besides the sizes, so a test can hand in a made-up Mac.
 public struct Surroundings {
-    public var home = HubPaths.home
+    public var home = CrewPaths.home
     public var scratch = "/private/tmp/claude-\(getuid())/s"
     public var now = Date()
     public var running: [RunningApp] = []
@@ -20,7 +20,7 @@ public struct Surroundings {
     func inUse(_ path: String) -> Bool { blind || openFolders.contains { $0 == path || $0.hasPrefix(path + "/") } }
 }
 
-/// Turns sizes into a list a person can decide on. To teach Hub a new place, add it here and to `DeleteRules`.
+/// Turns sizes into a list a person can decide on. To teach MacCrew a new place, add it here and to `DeleteRules`.
 public enum Catalog {
     static let day: TimeInterval = 86400
 
@@ -28,7 +28,7 @@ public enum Catalog {
     public static let keptAtFirst = Set(CacheRule.all.filter(\.pinned).map(\.id))
 
     /// Folders deeper than the walker records by itself
-    public static func interest(home: String = HubPaths.home) -> Set<String> {
+    public static func interest(home: String = CrewPaths.home) -> Set<String> {
         func children(_ p: String) -> [String] { ((try? FileManager.default.contentsOfDirectory(atPath: p)) ?? []).filter { !$0.hasPrefix(".DS") }.map { p + "/" + $0 } }
         func expand(_ pattern: String) -> [String] {
             pattern.split(separator: "/").reduce([home]) { found, part in
@@ -234,7 +234,7 @@ public enum Catalog {
     public static let system = ["/Library", "/System/Volumes/Data/System", "/private/var", "/Users/Shared"]
 
     /// `used` is the whole disk, `data` the volume with the home folder on it. The rest of the disk belongs to macOS.
-    public static func parts(_ w: TreeWalker.Output, home: String = HubPaths.home, used: Int64, data: Int64? = nil) -> [DiskPart] {
+    public static func parts(_ w: TreeWalker.Output, home: String = CrewPaths.home, used: Int64, data: Int64? = nil) -> [DiskPart] {
         func size(_ p: String) -> Int64 { w.sizes[p]?.bytes ?? 0 }
         func children(_ p: String) -> [String] { w.sizes.keys.filter { $0.hasPrefix(p + "/") && !$0.dropFirst(p.count + 1).contains("/") } }
         func part(_ id: String, _ name: Words, _ note: Words, _ roots: [String], minus: [String] = [], open: Bool = true) -> DiskPart {
@@ -274,11 +274,11 @@ public enum Catalog {
 
 public enum Scanner {
     /// `full`: also the places macOS would ask about without Full Disk Access
-    public static func walker(home: String = HubPaths.home, full: Bool = true, system: [String] = ["/Applications", "/opt", "/usr/local", "/private/tmp"] + Catalog.system) -> TreeWalker {
+    public static func walker(home: String = CrewPaths.home, full: Bool = true, system: [String] = ["/Applications", "/opt", "/usr/local", "/private/tmp"] + Catalog.system) -> TreeWalker {
         TreeWalker(roots: [home] + system, interest: Catalog.interest(home: home), skip: Privacy.paths(home: home).union(full ? [] : Privacy.asked.map { home + "/" + $0 }))
     }
     /// Only the places of caches: the first list is there within seconds while the rest is measured
-    public static func quick(home: String = HubPaths.home) -> TreeWalker {
+    public static func quick(home: String = CrewPaths.home) -> TreeWalker {
         let places = ([home + "/Library/Caches"] + Catalog.interest(home: home).filter { !$0.hasPrefix(home + "/orca/") && !$0.hasPrefix(home + "/Library/Group Containers/") }).filter { FileManager.default.fileExists(atPath: $0) }.sorted()
         // One below another would be counted twice
         let roots = places.reduce(into: [String]()) { found, p in if !found.contains(where: { p == $0 || p.hasPrefix($0 + "/") }) { found.append(p) } }
@@ -289,6 +289,6 @@ public enum Scanner {
         let out = walker.run()
         let v = Volume.now()
         return DiskReport(at: Date(), seconds: Date().timeIntervalSince(start), total: v.total, free: v.free, items: Catalog.items(out, around, kept: kept),
-                          parts: Catalog.parts(out, used: v.total - v.free, data: Volume.used()), denied: out.shut.filter { $0.hasPrefix(HubPaths.home + "/") }.count)
+                          parts: Catalog.parts(out, used: v.total - v.free, data: Volume.used()), denied: out.shut.filter { $0.hasPrefix(CrewPaths.home + "/") }.count)
     }
 }

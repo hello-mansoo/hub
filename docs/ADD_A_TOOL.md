@@ -1,8 +1,8 @@
 # Add your own tool
 
-Any script or app gets a row with a switch in Hub through one JSON file. Hub does not have to be built again.
+Any script or app gets a row with a switch in MacCrew through one JSON file. MacCrew does not have to be built again.
 
-Put the file into `~/Library/Application Support/Hub/tools` (**Programs › Open the tools folder**), then press **Refresh**.
+Put the file into `~/Library/Application Support/MacCrew/tools` (**Programs › Open the tools folder**), then press **Refresh**.
 
 ```json
 {
@@ -27,6 +27,6 @@ Put the file into `~/Library/Application Support/Hub/tools` (**Programs › Open
 | `log` | A file. Shows a **Log** button. |
 
 - `start` must return within 15 seconds. Leave long work to launchd, as above, or end the script's last line with `&`.
-- A tool does not get Hub's permissions. If it needs a protected folder, macOS asks for the tool itself.
+- A tool does not get MacCrew's permissions. If it needs a protected folder, macOS asks for the tool itself.
 - A tool should wait for events or run on a schedule. One that checks something every second costs battery all day.
 - Jobs in `~/Library/LaunchAgents` appear under **Login jobs** without a JSON file.
