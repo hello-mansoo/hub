@@ -207,6 +207,23 @@ public class AwakeTests
         }
         finally { LidAwake.Restore(); Force(was.Item1 ?? 1); }
     }
+    [Fact] public void ARecordThatAnotherProgramHoldsIsNotLost()
+    {
+        var was = Lid; if (was.Item1 == null) return;
+        Force(2); using var stand = Waiting();
+        try
+        {
+            Assert.Null(LidAwake.TurnOn(DateTime.UtcNow.AddHours(1), App, stand.Id)); Assert.Equal((0u, 0u), Lid);
+            using (new FileStream(LidAwake.File, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                // Turning it on again would write down "does nothing" as what was there before
+                Assert.NotNull(LidAwake.TurnOn(null, App)); Assert.False(LidAwake.Restore());
+                stand.Kill(); stand.WaitForExit(); Thread.Sleep(3000); Assert.Equal((0u, 0u), Lid);
+            }
+            Until(() => Lid == (2u, 2u), 20, "the second WinCrew puts the setting back once it can read"); Until(() => !File.Exists(LidAwake.File), 5, "and forgets it");
+        }
+        finally { LidAwake.Restore(); Force(was.Item1 ?? 1); }
+    }
     [Fact] public void WhatSomebodyChangedMeanwhileStays()
     {
         var was = Lid; if (was.Item1 == null) return;

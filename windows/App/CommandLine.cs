@@ -16,7 +16,7 @@ public static class CommandLine
         string? After(string name) { int i = Array.IndexOf(a, name); return i >= 0 && i + 1 < a.Length ? a[i + 1] : null; }
         if (After("--admin") is { } order) return Switch.AsAdmin(order);
         if (After("--guard") is { } pid) { LidAwake.Guard(int.Parse(pid)); return 0; }
-        if (a.Contains("--restore")) { if (LidAwake.Orphaned) LidAwake.Restore(); return 0; }
+        if (a.Contains("--restore")) { LidAwake.PutBack(); return 0; }
         if (a.Contains("--scan") || a.Contains("--check") || a.Contains("--battery") || a.Contains("--starters") || a.Contains("--update")) Talk();
         if (a.Contains("--scan")) { Scan(a.Contains("--quick"), a.Contains("--places")); return 0; }
         if (a.Contains("--check"))

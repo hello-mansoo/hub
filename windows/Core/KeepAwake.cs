@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Threading;
 
 namespace Crew;
 
@@ -77,21 +78,22 @@ public static class LidAwake
         catch (Exception x) { Restore(); return new Words(x.Message); }
     }
 
-    public static void Change(DateTime? until) { if (Current is { } r) { r.Until = until; Json.Write(File, r); } }
+    public static void Change(DateTime? until) { if (Current is { } r) { r.Until = until; try { Json.Write(File, r); } catch (Exception x) { Problems.Note("awake", x.Message); } } }
 
     /// <summary>Everything back as it was. What somebody changed in the meantime stays as they left it.</summary>
-    /// <returns>false when Windows refused. What was there stays written down then, for the next try.</returns>
+    /// <returns>false when Windows refused, or when another program holds the record. What was there stays written down then, for the next try.</returns>
     public static bool Restore()
     {
         if (request != IntPtr.Zero) Ask(false);
+        if (!Json.Load<Record>(File, 40, out var r)) return false;
         bool all = true;
-        if (Current is { } r)
+        if (r != null)
         {
             foreach (var v in r.Values) if (Native.ReadPower(r.Scheme, v.Group, v.Setting, v.Plugged) == 0) all &= Native.WritePower(r.Scheme, v.Group, v.Setting, v.Plugged, v.Was);
             if (Native.ActiveScheme() == r.Scheme) { var s = r.Scheme; Native.PowerSetActiveScheme(IntPtr.Zero, ref s); }
         }
         if (!all) return false;
-        try { System.IO.File.Delete(File); } catch (Exception) { }
+        for (int i = 1; System.IO.File.Exists(File); i++) try { System.IO.File.Delete(File); } catch (Exception) { if (i >= 40) return false; Thread.Sleep(50); }
         Startup.OnceAtLogin(null);
         return true;
     }
@@ -105,7 +107,17 @@ public static class LidAwake
     {
         Native.Efficient(true); Native.Trim();
         try { using var p = Process.GetProcessById(pid); p.WaitForExit(); } catch (Exception) { }
-        if (Orphaned) Restore();
+        PutBack();
+    }
+
+    /// <summary>The setting of a WinCrew that is gone. Whoever holds the record, or refuses, may let go a little later: again for some minutes, then it ends.</summary>
+    public static void PutBack()
+    {
+        for (int i = 0; i < 40; i++)
+        {
+            if (Json.Load<Record>(File, 40, out var r) && (r == null || Alive(r) || Restore())) return;
+            Thread.Sleep(i < 10 ? 1000 : 10_000);
+        }
     }
 }
 

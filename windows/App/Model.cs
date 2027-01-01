@@ -112,7 +112,7 @@ public sealed class Model
     public Model(string self, bool demo = false)
     {
         this.self = self; Demo = demo;
-        Prefs = demo ? new Prefs { English = Words.English } : Json.Read<Prefs>(PrefsFile) ?? new Prefs();
+        Prefs = demo ? new Prefs { English = Words.English } : Json.Read<Prefs>(PrefsFile, 40) ?? new Prefs();
         if (Prefs.English is { } e) Words.English = e;
         Kept = new(Prefs.Kept ?? Catalog.KeptAtFirst.ToList()); LeftOut = new(Prefs.LeftOut);
         if (demo) { Crew.Demo.Fill(this); return; }
@@ -496,7 +496,7 @@ public sealed class Model
         Checking = false; Prefs.CheckedSystem = SelfCheck.System; Save(); Draw();
     }
 
-    public void Ending() { walker?.Cancel(); if (!Demo && LidAwake.Current != null) LidAwake.Restore(); }
+    public void Ending() { walker?.Cancel(); if (!Demo) LidAwake.Restore(); }
 
     /// <summary>What went wrong, for somebody who wants to report it. Stays on this PC.</summary>
     public static void Log(Exception x) => Problems.Note("code", x.ToString());

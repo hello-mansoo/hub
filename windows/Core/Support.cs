@@ -139,12 +139,23 @@ public static class Work
     }
 }
 
-/// <summary>Small files of our own. The reader is part of Windows; a file that cannot be read is the same as none.</summary>
+/// <summary>Small files of our own. The reader is part of Windows; a file that cannot be read is the same as none.
+/// Another program (one that looks for viruses, a backup) may hold a file for a moment. Then it is tried again, for a short time.</summary>
 public static class Json
 {
-    public static T? Read<T>(string path) where T : class
+    public static T? Read<T>(string path, int tries = 5) where T : class
     {
-        try { using var f = File.OpenRead(path); return (T)new DataContractJsonSerializer(typeof(T)).ReadObject(f); } catch (Exception) { return null; }
+        Load<T>(path, tries, out var found); return found;
+    }
+    /// <summary>false when there is a file that somebody holds. For what must not be lost that is not the same as none.</summary>
+    public static bool Load<T>(string path, int tries, out T? found) where T : class
+    {
+        found = null;
+        for (int i = 1; ; i++)
+            try { using var f = File.OpenRead(path); found = (T)new DataContractJsonSerializer(typeof(T)).ReadObject(f); return true; }
+            catch (Exception x) when (x is FileNotFoundException or DirectoryNotFoundException) { return true; }
+            catch (Exception x) when (x is IOException or UnauthorizedAccessException) { if (i >= tries) return false; Thread.Sleep(50); }
+            catch (Exception) { return true; }  // not one of ours, or broken: nothing can be learned from it
     }
     public static string Text<T>(T value)
     {
@@ -157,9 +168,13 @@ public static class Json
     /// <summary>Whole or not at all: a reader never sees half a file, and a crash never leaves one</summary>
     public static void Write<T>(string path, T value)
     {
-        string next = path + ".new";
-        // On the disk before it takes the place of the older one, so that a power cut does not leave an empty file
-        using (var f = new FileStream(next, FileMode.Create)) { byte[] b = Encoding.UTF8.GetBytes(Text(value)); f.Write(b, 0, b.Length); f.Flush(true); }
-        if (File.Exists(path)) File.Replace(next, path, null); else File.Move(next, path);
+        string next = path + ".new"; int i = 1;
+        again: try
+        {
+            // On the disk before it takes the place of the older one, so that a power cut does not leave an empty file
+            using (var f = new FileStream(next, FileMode.Create)) { byte[] b = Encoding.UTF8.GetBytes(Text(value)); f.Write(b, 0, b.Length); f.Flush(true); }
+            if (File.Exists(path)) File.Replace(next, path, null); else File.Move(next, path);
+        }
+        catch (IOException) when (i++ < 20) { Thread.Sleep(50); goto again; }
     }
 }
