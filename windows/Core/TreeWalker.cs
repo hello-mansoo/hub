@@ -57,7 +57,7 @@ public sealed unsafe class TreeWalker
 
     readonly Root[] roots; readonly HashSet<string> interest, skip; readonly long big; readonly int threads; readonly bool gentle;
     readonly object door = new(); readonly Stack<Node> queue = new(); readonly HashSet<long> linked = new(); readonly Result result = new();
-    int open, waiting; long walked; volatile bool stopped;
+    int open, waiting; long walked, seen; volatile bool stopped;
 
     public TreeWalker(IEnumerable<Root> roots, IEnumerable<string>? interest = null, IEnumerable<string>? skip = null, long bigFileBytes = 300_000_000, int threads = 0, bool gentle = true)
     {
@@ -67,6 +67,7 @@ public sealed unsafe class TreeWalker
     }
 
     public long BytesSoFar => Interlocked.Read(ref walked);
+    public long FoldersSoFar => Interlocked.Read(ref seen);
     public void Cancel() { lock (door) { stopped = true; queue.Clear(); Monitor.PulseAll(door); } }
 
     public Result Go()
@@ -220,7 +221,7 @@ public sealed unsafe class TreeWalker
                 if (*(uint*)e == 0) break;
             }
         }
-        Interlocked.Add(ref walked, sum.Bytes);
+        Interlocked.Add(ref walked, sum.Bytes); Interlocked.Increment(ref seen);
         return sum;
     }
 }

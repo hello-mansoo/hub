@@ -40,6 +40,8 @@ public static class Entry
         if (args.Contains("--install")) { Installer.Install(QuitOther); Startup.OpenAtLogin(!args.Contains("--not-at-login"), Installer.Program); if (!quiet) Open(); return 0; }
 
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        // Work that starts before app.Run must come back to this thread too, not to any other
+        SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext(app.Dispatcher));
         app.DispatcherUnhandledException += (_, e) => { Model.Log(e.Exception); e.Handled = true; };
         bool trying = args.Contains("--try"), demo = trying || args.Contains("--demo");
         if (!demo)

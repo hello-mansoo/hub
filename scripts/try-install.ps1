@@ -1,7 +1,7 @@
 # Installs WinCrew for the person who runs this, looks at what it costs while nobody uses it, and removes it again.
 # Runs on GitHub's machines. On your own PC it would also remove a WinCrew that is installed there.
 param([string]$Exe = "windows/bin/Release/net48/WinCrew.exe", [int]$Seconds = 60)
-$ErrorActionPreference = "Stop"; $bad = 0
+$ErrorActionPreference = "Stop"; $bad = 0; [Console]::OutputEncoding = [Text.Encoding]::UTF8
 function Say($name, $ok) { if ($ok) { "✔ $name" } else { "✘ $name"; $script:bad++ } }
 function Go([string]$file, [string[]]$with) { $p = Start-Process $file $with -PassThru -Wait; $p.ExitCode }
 $home2 = "$env:LOCALAPPDATA\Programs\WinCrew\WinCrew.exe"; $data = "$env:LOCALAPPDATA\WinCrew"

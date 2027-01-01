@@ -58,7 +58,7 @@ jobs:
       - name: What it finds here
         if: matrix.part == 'app' && !cancelled()
         timeout-minutes: 3
-        run: $EXE --scan && $EXE --battery && $EXE --starters
+        run: $EXE --pace 16,8,4,2,8g && $EXE --battery && $EXE --starters
       - name: Install, leave alone, remove
         if: matrix.part == 'app' && !cancelled()
         timeout-minutes: 4

@@ -18,6 +18,17 @@ public static class CommandLine
         if (After("--guard") is { } pid) { LidAwake.Guard(int.Parse(pid)); return 0; }
         if (a.Contains("--restore")) { if (LidAwake.Orphaned) LidAwake.Restore(); return 0; }
         if (a.Contains("--scan") || a.Contains("--check") || a.Contains("--battery") || a.Contains("--starters")) Talk();
+        if (After("--pace") is { } counts)
+        {
+            Talk();
+            foreach (string n in counts.Split(','))
+            {
+                var w = Scanner.Full(gentle: n.EndsWith("g"), threads: int.Parse(n.TrimEnd('g'))); var clock = Stopwatch.StartNew(); double cpu = Process.GetCurrentProcess().TotalProcessorTime.TotalSeconds;
+                using (new System.Threading.Timer(_ => w.Cancel(), null, 15_000, -1)) w.Go();
+                var me = Process.GetCurrentProcess(); Console.WriteLine($"{n} threads: {w.FoldersSoFar:N0} folders, {Format.Size(w.BytesSoFar)} in {clock.Elapsed.TotalSeconds:0} s, processor {me.TotalProcessorTime.TotalSeconds - cpu:0.0} s");
+            }
+            return 0;
+        }
         if (a.Contains("--scan")) { Scan(a.Contains("--quick"), a.Contains("--places")); return 0; }
         if (a.Contains("--check"))
         {

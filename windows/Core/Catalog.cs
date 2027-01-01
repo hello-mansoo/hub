@@ -276,13 +276,13 @@ public static class Catalog
 public static class Scanner
 {
     /// <summary>The home folder in detail, and every other folder of its disk in one or two lines</summary>
-    public static TreeWalker Full(string? at = null, bool gentle = true)
+    public static TreeWalker Full(string? at = null, bool gentle = true, int threads = 0)
     {
         string home = at ?? Paths.Home, drive = Path.GetPathRoot(home), users = Paths.Up(home);
         var roots = new List<TreeWalker.Root> { new(home) };
         foreach (string folder in Folders(drive).Where(f => !Paths.AtOrBelow(home, f)).Concat(Folders(users).Where(f => !Paths.Same(f, home)))) roots.Add(new(folder, 1));
         var skip = Privacy.Places(home); skip.Add(drive + "$Recycle.Bin"); skip.Add(drive + "System Volume Information");
-        return new TreeWalker(roots.Where(r => !skip.Contains(r.Path)), Catalog.Interest(home).Concat(new[] { Paths.Windows + @"\SoftwareDistribution" }), skip, gentle: gentle);
+        return new TreeWalker(roots.Where(r => !skip.Contains(r.Path)), Catalog.Interest(home).Concat(new[] { Paths.Windows + @"\SoftwareDistribution" }), skip, threads: threads, gentle: gentle);
     }
     /// <summary>Real folders: a link such as "Documents and Settings" leads to one that is counted already</summary>
     static IEnumerable<string> Folders(string at)

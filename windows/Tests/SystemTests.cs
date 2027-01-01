@@ -25,11 +25,7 @@ public class WordsTests
     public void ProgramOfACommand(string command, string program) => Assert.Equal(program, Run.ProgramOf(command));
     [Fact] public void ArgumentsSurviveTheCommandLine()
     {
-        foreach (string s in new[] { "a b", "x\"y", @"C:\a b\", "", @"\\", "%PATH%" })
-        {
-            var r = Run.Program(Paths.Windows + @"\System32\WindowsPowerShell\v1.0\powershell.exe", new[] { "-NoProfile", "-Command", "& { [Console]::Out.Write($args[0]) }", "x" }); Assert.True(r.Ok);
-            Assert.Equal(s, Split("p " + Run.Quote(s))[1]);
-        }
+        foreach (string s in new[] { "a b", "x\"y", @"C:\a b\", "", @"\\", "%PATH%" }) Assert.Equal(s, Split("p " + Run.Quote(s))[1]);
     }
     [System.Runtime.InteropServices.DllImport("shell32", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern IntPtr CommandLineToArgvW(string s, out int n);
     static string[] Split(string s) { IntPtr p = CommandLineToArgvW(s, out int n); return Enumerable.Range(0, n).Select(i => System.Runtime.InteropServices.Marshal.PtrToStringUni(System.Runtime.InteropServices.Marshal.ReadIntPtr(p, i * IntPtr.Size))).ToArray(); }

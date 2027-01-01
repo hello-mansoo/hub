@@ -162,7 +162,7 @@ public class CleanerTests
     [Fact] public void DeletesWholeFoldersWithReadOnlyFilesAndLeavesWhatALinkLeadsTo()
     {
         using var h = new FakeHome(); h.Project(@"work\shop", 90, 100_000); string precious = h.Put(@"precious\photo.jpg");
-        Junction(h[@"work\shop\node_modules\linked"], h["precious"]); File.SetAttributes(h[@"work\shop\node_modules\lib\index.js"], FileAttributes.ReadOnly); h.Age(@"work\shop", 90);
+        Junction(h[@"work\shop\node_modules\linked"], h["precious"]); h.Age(@"work\shop", 90); File.SetAttributes(h[@"work\shop\node_modules\lib\index.js"], FileAttributes.ReadOnly);
         var s = h.Cleaner().Clean(new[] { Item(h[@"work\shop\node_modules"]) });
         Assert.True(s.Results[0].Ok, s.Results[0].Message.En); Assert.False(Directory.Exists(h[@"work\shop\node_modules"])); Assert.True(File.Exists(precious)); Assert.True(File.Exists(h[@"work\shop\package.json"]));
         Assert.DoesNotContain(Directory.GetFileSystemEntries(h[@"work\shop"]), p => p.Contains("removing"));
