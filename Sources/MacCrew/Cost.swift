@@ -24,9 +24,9 @@ import MacCrewCore
 
     /// How long the screen stood still, and how long another program waits for one small piece of the disk
     private final class Watch: @unchecked Sendable {
-        var pause = 0.0, disk = 0.0, run = true, last = Date()
+        var pause = 0.0, disk = 0.0, run = true, quiet = false, last = Date()
         init(_ folder: String) {
-            let t = Timer(timeInterval: 0.03, repeats: true) { [self] t in let n = Date(); pause = max(pause, n.timeIntervalSince(last) - 0.03); last = n; if !run { t.invalidate() } }
+            let t = Timer(timeInterval: 0.03, repeats: true) { [self] t in if quiet { return }; let n = Date(); pause = max(pause, n.timeIntervalSince(last) - 0.03); last = n; if !run { t.invalidate() } }
             RunLoop.main.add(t, forMode: .common)
             let path = folder + "/needle"
             Thread.detachNewThread { [self] in
@@ -34,7 +34,7 @@ import MacCrewCore
                 let f = open(path, O_RDWR | O_CREAT | O_TRUNC, 0o600); _ = fcntl(f, F_NOCACHE, 1); _ = fcntl(f, F_RDAHEAD, 0)
                 for i in 0..<pieces { pwrite(f, b, size, off_t(i * size)) }
                 _ = fcntl(f, F_FULLFSYNC)
-                while run { let s = Date(); pread(f, b, size, off_t(Int.random(in: 0..<pieces) * size)); disk = max(disk, Date().timeIntervalSince(s)); usleep(30_000) }
+                while run { if quiet { usleep(200_000); continue }; let s = Date(); pread(f, b, size, off_t(Int.random(in: 0..<pieces) * size)); disk = max(disk, Date().timeIntervalSince(s)); usleep(30_000) }
                 close(f); unlink(path)
             }
         }
@@ -44,21 +44,24 @@ import MacCrewCore
     static func run(_ app: AppDelegate) async {
         let m = app.model, place = NSTemporaryDirectory() + "maccrew-cost", fm = FileManager.default
         try? fm.removeItem(atPath: place); try? fm.createDirectory(atPath: place, withIntermediateDirectories: true)
-        var bad = false
+        // The very first time, programs load what they need from the disk
+        var bad = false, most = 0.5
         func say(_ name: String, _ ok: Bool) { print(ok ? "✔" : "✘", name); fflush(stdout); if !ok { bad = true } }
         func rest(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
         let watch = Watch(place); await rest(4)
         func number(_ x: Double, _ n: Int = 7, _ d: Int = 1) -> String { let s = String(format: "%.\(d)f", x); return String(repeating: " ", count: max(0, n - s.count)) + s }
-        func test(_ name: String, _ times: Int, most: Double = 500, share: Double = .infinity, _ act: (Int) async -> Void) async {
+        func test(_ name: String, _ times: Int, share: Double = .infinity, _ act: (Int) async -> Void) async {
             await rest(0.05); watch.again(); let a = now(), start = Date()
             for i in 0..<times { await act(i) }
             await rest(0.03); let took = Date().timeIntervalSince(start) * 1000, b = now(), cpu = (b.cpu - a.cpu) * 1000, n = Double(times)
-            say("\(name.padding(toLength: 46, withPad: " ", startingAt: 0)) ×\("\(times)".padding(toLength: 5, withPad: " ", startingAt: 0)) each \(number(took / n)) ms, processor \(number(cpu / n)) ms | longest pause of the screen \(number(watch.pause * 1000, 4, 0)) ms, of the disk for others \(number(watch.disk * 1000, 4, 0)) ms | disk \((b.disk - a.disk) >> 20) MB", watch.pause * 1000 < most && cpu / took < share)
+            say("\(name.padding(toLength: 46, withPad: " ", startingAt: 0)) ×\("\(times)".padding(toLength: 5, withPad: " ", startingAt: 0)) each \(number(took / n)) ms, processor \(number(cpu / n)) ms | longest pause of the screen \(number(watch.pause * 1000, 4, 0)) ms, of the disk for others \(number(watch.disk * 1000, 4, 0)) ms | disk \((b.disk - a.disk) >> 20) MB", watch.pause < most && cpu / took < share)
         }
         print("macOS \(SelfCheck.system), \(ProcessInfo.processInfo.activeProcessorCount) processors, \(ProcessInfo.processInfo.physicalMemory >> 30) GB of memory")
         func all(_ real: Bool) async {
             func n(_ x: Int) -> Int { real ? x : max(1, x / 50) }
-            if real { await rest(3); await test("closed and left alone for 15 s", 1, share: 0.004) { _ in await rest(15) } }
+            most = real ? 0.5 : 5
+            // The watching costs something itself: none of it while nothing should happen
+            if real { await rest(3); watch.quiet = true; await test("closed and left alone for 15 s", 1, share: 0.004) { _ in await rest(15) }; watch.quiet = false }
             await test("the ten-minute clock: a month of it", n(4320)) { _ in await m.clock() }
             await test("charger and battery messages", n(1000)) { _ in m.tick() }
             await test("the picture in the menu bar", n(1000)) { _ in m.changed() }
@@ -69,7 +72,7 @@ import MacCrewCore
             await test("what starts by itself", n(50)) { _ in await Task.detached { _ = Jobs.withState(Jobs.read()); _ = AppWatch.barApps() }.value }
             await test("which programs use the battery (looks twice)", n(50)) { _ in await Task.detached { let u = Programs.use(over: 0.1); _ = Banks.read(u.all) }.value }
             await test("is there a new version", n(50)) { _ in _ = try? await Updates.latest() }
-            await test("writing an error down", n(1000), most: .infinity) { i in Problems.note("cost", "line \(i)") }
+            await test("writing an error down", n(1000)) { i in Problems.note("cost", "line \(i)") }
             await test("making a report", n(50)) { _ in _ = Problems.mail(Words("x", "x"), "y") }
             await test("deleting 10,000 files in 500 folders", 1) { _ in
                 let top = place + "/node_modules"

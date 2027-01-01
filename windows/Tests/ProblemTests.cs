@@ -62,13 +62,24 @@ public class ProblemTests
         Assert.Equal(1, b.Another(t.AddMinutes(5)));
     }
 
-    /// <summary>A copy that ran wild: folders in folders, as deep as a path of Windows can name</summary>
+    [Fact] public void ADiskThatFallsBehindGetsBreaks()
+    {
+        var p = new Pace(); double debt = 0, now = 0;
+        int Folder(double took, bool first = true) { now += took; return p.Rest(took, now, first, ref debt); }
+        Assert.All(Enumerable.Range(0, 10_000), _ => Assert.Equal(0, Folder(0.2)));  // a quick disk never waits
+        Assert.Equal(10, Folder(10)); Assert.Equal(80, Folder(10, false)); Assert.Equal(1500, Folder(900, false));
+        for (int i = 0; i < 20; i++) { now += 400; Folder(60); }
+        Assert.InRange(Enumerable.Range(0, 100).Sum(_ => Folder(0.2)), 1800, 2100);  // at most 20 ms for each folder, however often it falls behind
+        Assert.All(Enumerable.Range(0, 10_000).Select(_ => Folder(0.2)).ToList().Skip(9000), r => Assert.Equal(0, r));  // and it ends again
+    }
+
+    /// <summary>A copy that ran wild: folders in folders, far deeper than WinCrew goes down</summary>
     [Fact] public void ThousandsOfFoldersInFoldersAreNoTrouble()
     {
         using var h = new FakeHome(); h.Put(@"node_modules\a\x.js", 100_000);
         string p = @"\\?\" + h["node_modules"]; int deep = 0;
-        while (p.Length < 32_000 && CreateDirectoryW(p + @"\d", IntPtr.Zero)) { p += @"\d"; deep++; }
-        Assert.True(deep > 5000, $"{deep} deep");
+        while (deep < 1500 && CreateDirectoryW(p + @"\d", IntPtr.Zero)) { p += @"\d"; deep++; }
+        Assert.True(deep == 1500, $"{deep} deep");
         Assert.InRange(h.Walk().Generated[h["node_modules"]].Bytes, 100_000, 200_000);
         Assert.Null(Record.Exception(() => { Remover.Newest(h["node_modules"]); }));
         Assert.NotNull(Remover.Remove(h["node_modules"]));  // says that something is left, and lives
