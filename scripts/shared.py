@@ -3,7 +3,7 @@
 
   scripts/shared.py                 writes what both apps read, from shared/*.json
   scripts/shared.py --follow        carries sentences changed in the Mac app since the last commit over to Windows
-  scripts/shared.py --check [base]  fails when the two have drifted apart (GitHub runs this on every push)
+  scripts/shared.py --check [base]  fails when the two have drifted apart (GitHub runs this on every pull request)
 
 Shared by hand-off, not by luck:
 1. Version, colours and caches live in shared/*.json. Both apps get them as code. The Mac app draws with the colours of crewkit, the package it

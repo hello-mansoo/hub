@@ -24,4 +24,4 @@ jobs:
       - run: ./scripts/try-update.sh --real pictures
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "${{ matrix.runner }}", path: pictures, if-no-files-found: ignore }
+        with: { retention-days: 7, name: "${{ matrix.runner }}", path: pictures, if-no-files-found: ignore }

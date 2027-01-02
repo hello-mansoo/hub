@@ -21,9 +21,11 @@ In the same commit, without being asked:
 2. `python3 scripts/shared.py --follow` carries changed sentences over to Windows.
 3. Write the change of behaviour in the C# file that `shared/parity.json` names for the feature, and its test in `windows/Tests`. A new feature gets a line there.
 4. A newer crewkit is a change of the Mac app too. Raise its version in `Package.swift`, read what changed there, and carry it over: `shared.py` does not see the sentences in crewkit.
-5. Push to a branch. GitHub tries WinCrew on real Windows machines and keeps pictures of its screens (`screens-windows-…`). Nobody here has a Windows PC, so look at them.
+5. Open a pull request. GitHub tries WinCrew on real Windows machines and keeps pictures of its screens for 7 days (`screens-windows-…`). Nobody here has a Windows PC, so look at them.
 
-`[mac only]` or `[windows only]` in the commit message is for what the other system does not have, never for "later". Only the owner's account merges into `main`; then `./scripts/release.sh` on the owner's Mac publishes both, and installed apps offer the new version by themselves. Every release therefore needs a higher `version` in `shared/product.json`.
+`[mac only]` or `[windows only]` in the commit message is for what the other system does not have, never for "later". Only the owner's account merges into `main`; then `./scripts/release.sh` on the owner's Mac has everything tried once more and publishes both, and installed apps offer the new version by themselves. Every release therefore needs a higher `version` in `shared/product.json`.
+
+A pull request is only tried on the system whose files it changes, and a merge into `main` is not tried again. `scripts/sides.py` decides; a file it does not know is tried on both. Experiments on GitHub's machines are for what cannot be tried here: the owner's other projects wait for the same machines, and every red run is a mail.
 
 ## Rules that must hold
 

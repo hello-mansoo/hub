@@ -220,7 +220,7 @@ flowchart LR
 | Add a bank program (Mac) | One entry in `BankProgram.all` in `Sources/MacCrewCore/Battery.swift` |
 | Put your own script into it | [One JSON file, no build](docs/ADD_A_TOOL.md) |
 | Take the pictures on this page again | `./scripts/pictures.sh`, `python3 scripts/install-pictures.py` |
-| Publish a version | `./scripts/release.sh` |
+| Publish a version | `./scripts/release.sh`. It has everything tried once more on GitHub first |
 
 ### How the two stay the same
 
@@ -228,7 +228,7 @@ They are two programs, because a small native one costs the least battery on eac
 
 1. **Written once.** The version, the colours and the list of caches are in `shared/`. Both apps get them as code; for the colours of the Mac app, which come with crewkit, it is a test.
 2. **Carried over.** `scripts/shared.py --follow` takes sentences that changed in the Mac app to Windows, with *Finder* turned into *File Explorer* and so on.
-3. **Checked.** GitHub refuses a change when a sentence is missing on Windows, or when a feature was changed on one side only. `[mac only]` or `[windows only]` in the commit message says that it was meant.
+3. **Checked.** GitHub refuses a change when a sentence is missing on Windows, or when a feature was changed on one side only. `[mac only]` or `[windows only]` in the commit message says that it was meant. The apps are then built and tried on the systems that the change touches.
 
 New code for a feature still has to be written for each side. The check makes sure that nobody forgets.
 

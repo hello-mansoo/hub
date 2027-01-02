@@ -1,9 +1,9 @@
 # Builds and tries MacCrew on the macOS in use and on the next one, and WinCrew on Windows. Runs on GitHub's machines, free for a public repository.
+# A pull request is tried on the system that it changes (scripts/sides.py). Everything is tried once more when scripts/release.sh asks for it, right
+# before people get it, and not after every merge: that would be the same code a second time, and the machines are shared with the owner's other projects.
 name: Check
 on:
   pull_request:
-  push:
-    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,14 +16,20 @@ jobs:
     name: Mac and Windows agree
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs: { mac: "${{ steps.sides.outputs.mac }}", windows: "${{ steps.sides.outputs.windows }}" }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false, fetch-depth: 0 }
       - run: python3 scripts/shared.py --check "$BASE"
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        env: { BASE: "${{ github.event.pull_request.base.sha }}" }
+      - name: Which system this changes
+        id: sides
+        run: python3 scripts/sides.py "$BASE" >> "$GITHUB_OUTPUT" && cat "$GITHUB_OUTPUT"
+        env: { BASE: "${{ github.event.pull_request.base.sha }}" }
 
   windows:
+    needs: together
+    if: needs.together.outputs.windows != 'false'
     strategy:
       fail-fast: false
       matrix:
@@ -78,16 +84,18 @@ jobs:
         run: $EXE --film pictures && $EXE --film pictures/dark --dark && $EXE --film pictures/korean --korean
       - uses: actions/upload-artifact@v4
         if: matrix.part == 'app' && matrix.windows.id == '2025'
-        with: { name: WinCrew, path: windows/bin/Release/net48/WinCrew.exe, if-no-files-found: error }
+        with: { retention-days: 7, name: WinCrew, path: windows/bin/Release/net48/WinCrew.exe, if-no-files-found: error }
       - name: An old version updates itself
         if: matrix.part == 'app' && !cancelled()
         timeout-minutes: 5
         run: ./scripts/try-update.sh pictures
       - uses: actions/upload-artifact@v4
         if: matrix.part == 'app' && !cancelled()
-        with: { name: "screens-windows-${{ matrix.windows.id }}", path: pictures, if-no-files-found: ignore }
+        with: { retention-days: 7, name: "screens-windows-${{ matrix.windows.id }}", path: pictures, if-no-files-found: ignore }
 
   check:
+    needs: together
+    if: needs.together.outputs.mac != 'false'
     strategy:
       fail-fast: false
       matrix:
@@ -131,4 +139,4 @@ jobs:
         run: ./scripts/try-update.sh pictures
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
-        with: { name: "screens-macos-${{ matrix.macos }}", path: pictures, if-no-files-found: ignore }
+        with: { retention-days: 7, name: "screens-macos-${{ matrix.macos }}", path: pictures, if-no-files-found: ignore }
