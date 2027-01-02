@@ -18,7 +18,7 @@ jobs:
         with: { dotnet-version: 10.0.x }
       - run: dotnet build windows/WinCrew.csproj -c Release
       - uses: actions/upload-artifact@v4
-        with: { name: exe, path: windows/bin/Release/net48/WinCrew.exe, if-no-files-found: error }
+        with: { retention-days: 7, name: exe, path: windows/bin/Release/net48/WinCrew.exe, if-no-files-found: error }
   windows:
     needs: exe
     strategy:
@@ -71,4 +71,4 @@ jobs:
         env: { VERSION: "${{ matrix.version }}" }
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "real-windows-${{ matrix.version }}", path: vm/shared, if-no-files-found: ignore }
+        with: { retention-days: 7, name: "real-windows-${{ matrix.version }}", path: vm/shared, if-no-files-found: ignore }

@@ -4,7 +4,7 @@ Checked on 1 January 2027, before the owner's Mac was updated.
 
 ## Tried on a real macOS 27
 
-Every push and pull request runs [the same checks](../.github/workflows/check.yml) on GitHub's machines with macOS 26 and macOS 27. First run: [macOS 26.7.3 and 27.0.1, all passed](https://github.com/hello-mansoo/maccrew/actions/runs/53115689401).
+Every pull request that touches the Mac app, and every version before it is published, runs [the same checks](../.github/workflows/check.yml) on GitHub's machines with macOS 26 and macOS 27. First run: [macOS 26.7.3 and 27.0.1, all passed](https://github.com/hello-mansoo/maccrew/actions/runs/53115689401).
 
 | Tried | How | 27.0.1 |
 |---|---|---|
