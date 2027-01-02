@@ -82,7 +82,8 @@ public sealed class Cleaner
                 return (true, new Words($"{failed.Count}곳은 남았습니다: {failed[0].Ko}", $"{failed.Count} left: {failed[0].En}"));
             case Act.Recycle:
                 var stayed = item.Paths.Select(p => around.InUse(p) ? InUse : rules.BinRefusal(p) ?? recycle(p)).Where(w => w != null).ToList();
-                if (stayed.Count == 0) return (true, new Words("휴지통으로 옮겼습니다", "Moved to the Recycle Bin"));
+                bool forGood = stayed.RemoveAll(w => w!.Equals(Native.ForGood)) > 0;
+                if (stayed.Count == 0) return (true, forGood ? Native.ForGood : new Words("휴지통으로 옮겼습니다", "Moved to the Recycle Bin"));
                 return (false, !stayed[0]!.Equals(Native.NotMoved) && stayed.All(w => w!.Equals(stayed[0]!)) ? stayed[0]! : new Words($"{stayed.Count}개를 옮기지 못했습니다", $"{stayed.Count} could not be moved"));
             default:
                 return (false, new Words("지우는 항목이 아닙니다", "Nothing to delete here"));
@@ -112,7 +113,7 @@ public sealed class Gone
         }
         return found;
     }
-    static long Size(string path)
+    internal static long Size(string path)
     {
         try { if (!Directory.Exists(path)) return new FileInfo(path).Length; } catch (Exception) { return 0; }
         return new TreeWalker(new[] { new TreeWalker.Root(path, 0) }, threads: 2).Go().Sizes.TryGetValue(path, out var t) ? t.Bytes : 0;

@@ -76,34 +76,48 @@ public static unsafe class Native
     /// <returns>null when it is in the bin, otherwise why it stayed</returns>
     public static Words? Recycle(string path)
     {
+        // Too large for the bin: nothing to ask about. Where its size is not written down, Windows asks.
+        if (BinHolds(path) is { } most && Gone.Size(path) > most) return NoBin;
         // The shell wants a thread of this kind
         Words? said = null;
         var t = new System.Threading.Thread(() => { try { said = ToBin(path); } catch (Exception x) { Problems.Note("bin", x.Message); said = NotMoved; } }); t.SetApartmentState(System.Threading.ApartmentState.STA); t.Start(); t.Join();
         return said;
     }
+    /// <summary>How many bytes the bin of that disk takes, as set in its properties</summary>
+    static long? BinHolds(string path)
+    {
+        var name = new StringBuilder(80); if (!GetVolumeNameForVolumeMountPoint(System.IO.Path.GetPathRoot(path), name, 80)) return null;
+        string id = name.ToString(); int at = id.IndexOf('{'); if (at < 0) return null;
+        using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume\" + id.Substring(at).TrimEnd('\\'));
+        return k?.GetValue("MaxCapacity") is int mb ? (long)(uint)mb << 20 : null;
+    }
+    [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool GetVolumeNameForVolumeMountPoint(string at, StringBuilder name, int size);
     static Words? ToBin(string path)
     {
         var id = typeof(IShellItem).GUID; int r = SHCreateItemFromParsingName(path, IntPtr.Zero, ref id, out var item);
         if (r != 0) return NotMoved;
         var go = (IFileOperation)new FileOperation(); var ask = new Recycling();
-        // Without WANTNUKEWARNING: with it Windows asks "permanently delete it?", and a yes there would not count here
-        go.SetOperationFlags(0x0040 | 0x0010 | 0x0004 | 0x0400 | 0x00080000);  // ALLOWUNDO, NOCONFIRMATION, SILENT, NOERRORUI, RECYCLEONDELETE
+        // With WANTNUKEWARNING Windows itself asks before it deletes something too large for the bin. Without it, that is silently gone.
+        go.SetOperationFlags(0x0040 | 0x0010 | 0x0004 | 0x0400 | 0x4000 | 0x00080000);  // ALLOWUNDO, NOCONFIRMATION, SILENT, NOERRORUI, WANTNUKEWARNING, RECYCLEONDELETE
         go.DeleteItem(item, ask);
         r = go.PerformOperations(); go.GetAnyOperationsAborted(out bool stopped);
-        return ask.Refused ? NoBin : r == 0 && !stopped ? null : NotMoved;
+        return ask.Refused ? NoBin : r != 0 || stopped ? NotMoved : ask.ForGood ? ForGood : null;
     }
     public static readonly Words NotMoved = new("옮기지 못했습니다"), NoBin = new("휴지통이 꺼져 있거나 너무 작아서 그대로 두었습니다. 옮기면 되돌릴 수 없게 지워집니다", "Left where it is: the Recycle Bin is switched off or too small, so it would be deleted for good");
+
+    /// <summary>Windows asked whether to delete it for good, and the person said yes. It did not stay.</summary>
+    public static readonly Words ForGood = new("답하신 대로 완전히 지웠습니다", "Deleted for good, as you answered");
 
     /// <summary>Says no as soon as Windows is about to delete something for good</summary>
     sealed class Recycling : IFileOperationProgressSink
     {
-        public bool Refused;
+        public bool Refused, ForGood;
         int IFileOperationProgressSink.PreDeleteItem(uint how, IntPtr item) { if ((how & 0x80) != 0) return 0; Refused = true; return unchecked((int)0x80004004); }  // TSF_DELETE_RECYCLE_IF_POSSIBLE, E_ABORT
         int IFileOperationProgressSink.StartOperations() => 0; int IFileOperationProgressSink.FinishOperations(int r) => 0;
         int IFileOperationProgressSink.PreRenameItem(uint f, IntPtr i, IntPtr n) => 0; int IFileOperationProgressSink.PostRenameItem(uint f, IntPtr i, IntPtr n, int r, IntPtr c) => 0;
         int IFileOperationProgressSink.PreMoveItem(uint f, IntPtr i, IntPtr to, IntPtr n) => 0; int IFileOperationProgressSink.PostMoveItem(uint f, IntPtr i, IntPtr to, IntPtr n, int r, IntPtr c) => 0;
         int IFileOperationProgressSink.PreCopyItem(uint f, IntPtr i, IntPtr to, IntPtr n) => 0; int IFileOperationProgressSink.PostCopyItem(uint f, IntPtr i, IntPtr to, IntPtr n, int r, IntPtr c) => 0;
-        int IFileOperationProgressSink.PostDeleteItem(uint f, IntPtr i, int r, IntPtr c) => 0;
+        int IFileOperationProgressSink.PostDeleteItem(uint f, IntPtr i, int r, IntPtr inBin) { if (r >= 0 && inBin == IntPtr.Zero) ForGood = true; return 0; }
         int IFileOperationProgressSink.PreNewItem(uint f, IntPtr to, IntPtr n) => 0; int IFileOperationProgressSink.PostNewItem(uint f, IntPtr to, IntPtr n, IntPtr t, uint a, int r, IntPtr c) => 0;
         int IFileOperationProgressSink.UpdateProgress(uint all, uint done) => 0; int IFileOperationProgressSink.ResetTimer() => 0; int IFileOperationProgressSink.PauseTimer() => 0; int IFileOperationProgressSink.ResumeTimer() => 0;
     }
