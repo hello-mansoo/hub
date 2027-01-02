@@ -86,7 +86,8 @@ public static unsafe class Native
         var id = typeof(IShellItem).GUID; int r = SHCreateItemFromParsingName(path, IntPtr.Zero, ref id, out var item);
         if (r != 0) return NotMoved;
         var go = (IFileOperation)new FileOperation(); var ask = new Recycling();
-        go.SetOperationFlags(0x0040 | 0x0010 | 0x0004 | 0x0400 | 0x4000 | 0x00080000);  // ALLOWUNDO, NOCONFIRMATION, SILENT, NOERRORUI, WANTNUKEWARNING, RECYCLEONDELETE
+        // Without WANTNUKEWARNING: with it Windows asks "permanently delete it?", and a yes there would not count here
+        go.SetOperationFlags(0x0040 | 0x0010 | 0x0004 | 0x0400 | 0x00080000);  // ALLOWUNDO, NOCONFIRMATION, SILENT, NOERRORUI, RECYCLEONDELETE
         go.DeleteItem(item, ask);
         r = go.PerformOperations(); go.GetAnyOperationsAborted(out bool stopped);
         return ask.Refused ? NoBin : r == 0 && !stopped ? null : NotMoved;
