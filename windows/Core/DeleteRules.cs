@@ -5,8 +5,8 @@ using System.Linq;
 namespace Crew;
 
 /// <summary>The only places WinCrew may delete from for good (Refusal), and the only ones it may move to the Recycle Bin (BinRefusal).
-/// Checked when a list is made and again right before each delete. WinCrew deletes as the person, never as administrator,
-/// so Windows itself refuses everything that belongs to the system or to another account.</summary>
+/// Checked when a list is made and again right before each delete. WinCrew never asks for an administrator to delete,
+/// so Windows itself refuses everything that belongs to the system or to another account. Started as administrator by hand, this list still refuses it.</summary>
 public sealed class DeleteRules
 {
     public readonly string Home;
@@ -64,7 +64,7 @@ public sealed class DeleteRules
     bool Allowed(string path)
     {
         string name = Paths.Name(path);
-        // The hand edits an editor remembers cannot be made again
+        // The hand edits an editor remembers cannot be made again. JetBrains keeps them in LocalHistory, and throws that away by itself once "caches" beside it is gone.
         if (path.IndexOf(@"\LocalHistory", StringComparison.OrdinalIgnoreCase) >= 0) return false;
         if (Paths.Rest(path, Home) is not { } rest) return false;
         if (CacheRule.All.Any(r => r.Paths.Any(p => CacheRule.Matches(p, rest)))) return true;

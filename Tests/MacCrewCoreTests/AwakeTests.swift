@@ -163,6 +163,10 @@ import Testing
         }
         defer { running.forEach { $0.terminate() } }
         let program = BankProgram(id: "x", name: "x", maker: Words("x"), places: [dir + "/bank/"], jobs: [])
+        // Seen by somebody else who is signed in, it is not theirs to end
+        #expect(Shell.run("/bin/sh", ["-c", Banks.script([program], on: false, uid: getuid() + 1)]).ok)
+        usleep(400_000)
+        #expect(running[0].isRunning && running[1].isRunning)
         #expect(Shell.run("/bin/sh", ["-c", Banks.script([program], on: false)]).ok)
         usleep(400_000)
         #expect(!running[0].isRunning && running[1].isRunning)

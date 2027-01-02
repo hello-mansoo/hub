@@ -15,10 +15,11 @@ MacCrew and WinCrew can delete files, and MacCrew can be given Full Disk Access.
 
 ## What they may delete
 
-They delete as you and never ask for root or an administrator to do it. Every path passes [`DeleteRules.swift`](../Sources/MacCrewCore/DeleteRules.swift) or [`DeleteRules.cs`](../windows/Core/DeleteRules.cs) twice: when the list is made, and again right before the delete.
+They delete as you and never ask for root or an administrator to do it. If you start WinCrew as administrator yourself, the same list decides: it refuses the Windows folder, Program Files and the files of other people all the same. Every path passes [`DeleteRules.swift`](../Sources/MacCrewCore/DeleteRules.swift) or [`DeleteRules.cs`](../windows/Core/DeleteRules.cs) twice: when the list is made, and again right before the delete.
 
-- **For good:** only places on a list of things that are made again (caches, temporary files, `node_modules` of projects nobody touched for a month) and the Trash or Recycle Bin when you empty it. Ticked for you is only what is known by name. What you untick in an opened row is remembered.
-- **To the Trash or Recycle Bin only:** your own files in Desktop, Documents, Downloads, Movies or Videos, Music and Pictures; on the Mac also folders that finished work left behind. Nothing here is ticked for you.
+- **For good:** only places on a list of things that are made again (caches, temporary files, `node_modules` of projects nobody touched for a month) and the Trash or Recycle Bin when you empty it. Ticked for you is only what is known by name. What you untick, and what you pin to keep, holds after the next look at the disk and after a restart. If the list changes while a question stands on the screen, the question closes: a yes counts only for what you were shown.
+- **To the Trash or Recycle Bin only:** your own files in Desktop, Documents, Downloads, Movies or Videos, Music and Pictures; on the Mac also folders that finished work left behind. Nothing here is ticked for you. If the Recycle Bin is switched off, too small for a file or nearly full, the file stays where it is.
+- **In OneDrive or iCloud Drive** a file you move to the bin leaves your other devices as well. OneDrive keeps it in its own recycle bin on the web, for 30 days with a personal account; that is also where files go that were only online.
 - **Nothing else.** Another path is refused, even if a bug put it on the list.
 - **Whole or not at all.** On Windows a folder in which a program or a library runs is left alone. A delete that a power cut interrupts is ended at the next start, by the same rules.
 
@@ -26,6 +27,7 @@ They also refuse
 
 - a link, or a path that leads somewhere else through a link,
 - a cache of an app that is open,
+- Docker, when it works on another computer,
 - a folder some program works in, or a project you came back to since the list was made,
 - everything, when they cannot find out what is in use.
 
@@ -43,6 +45,7 @@ The system shows the window; the apps never see a password.
 
 - **It always goes back.** The lid setting is put back when you turn it off, when the time is up, when the battery is low, and when the app is gone for any reason. On Windows also at the next sign-in after a power cut. What somebody else changed meanwhile stays as they left it.
 - **The administrator part believes nothing it is told.** It looks up every name again and leaves alone what belongs to Windows or to your antivirus.
+- **Only your programs and the ones of the system.** What somebody else who is signed in at the same time has open stays open.
 - **Turning off deletes nothing.** On Windows it is the same switch Task Manager has; a service goes back to exactly what it was.
 
 To read the exact scripts on the Mac: `MacCrew --lid-script /tmp/flag 1` and `MacCrew --bank-script off`.

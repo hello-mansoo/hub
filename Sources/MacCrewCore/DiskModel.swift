@@ -64,6 +64,9 @@ public struct DiskItem: Codable, Identifiable, Equatable {
 }
 
 extension DiskItem {
+    /// A person's own file in iCloud Drive (Desktop and Documents may be part of it): what goes from there goes from every device
+    public var inCloud: Bool { if case .trash(let paths) = action { paths.contains { FileManager.default.isUbiquitousItem(at: URL(fileURLWithPath: $0)) } } else { false } }
+
     /// The same without the pieces a person wants to keep. It only ever gets smaller: no path is added.
     public func without(_ kept: Set<String>) -> DiskItem? {
         let out = pieces.filter { kept.contains($0.id) }
@@ -116,6 +119,23 @@ public struct DiskReport: Codable, Equatable {
     public func items(_ tier: Tier) -> [DiskItem] { items.filter { $0.tier == tier }.sorted { $0.bytes > $1.bytes } }
     public init(at: Date, seconds: Double, total: Int64, free: Int64, items: [DiskItem], parts: [DiskPart], denied: Int) {
         self.at = at; self.seconds = seconds; self.total = total; self.free = free; self.items = items; self.parts = parts; self.denied = denied
+    }
+}
+
+/// What a person chose outlives the result of measuring: the next look at the disk, and a restart
+extension DiskReport {
+    /// The pins of now, on a result that may be older than they are
+    public mutating func pin(_ kept: Set<String>) {
+        for i in items.indices where items[i].tier != .review && items[i].action != .none { items[i].tier = kept.contains(items[i].id) ? .keep : .safe }
+    }
+    /// What is ticked in a new result. What was there before stays as it was; something new follows its rule, unless the person once unticked it.
+    public func ticks(before: DiskReport?, _ ticked: Set<String>, unticked: Set<String>) -> Set<String> {
+        let known = Set(before?.items.map(\.id) ?? [])
+        return Set(items.filter { $0.tier != .keep && (known.contains($0.id) ? ticked.contains($0.id) : $0.ticked && !unticked.contains($0.id)) }.map(\.id))
+    }
+    /// What is still ticked after a delete: nothing that is gone, and no Trash that has just got something new. Nobody has said yes to that.
+    public func ticks(after ticked: Set<String>, filled: Bool) -> Set<String> {
+        Set(items.map(\.id).filter { ticked.contains($0) && !(filled && $0 == "trash") })
     }
 }
 

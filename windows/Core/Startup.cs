@@ -273,7 +273,7 @@ public static class Switch
         // Run once as the person, not as administrator
         if (o.On && !admin) foreach (var s in o.Starters.Where(s => s.Kind != StarterKind.Service).Take(1)) try { Startup.Launch(s); } catch (Exception x) { trouble = new Words(x.Message); }
         if (trouble != null) return trouble;
-        if (!o.On && Programs.Read().Any(p => o.Files.Contains(p.Path, StringComparer.OrdinalIgnoreCase))) return StillHere;
+        if (!o.On && Programs.Read().Any(p => o.Files.Contains(p.Path, StringComparer.OrdinalIgnoreCase) && Programs.Ours(p))) return StillHere;
         return null;
     }
     /// <summary>Only the switch for the next start; what runs now goes on</summary>

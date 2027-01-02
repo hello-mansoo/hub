@@ -57,7 +57,7 @@ public static class BatteryViews
         return Sides(11, new DockPanel { Children = { Picture(m, u), words.Pad(11) } }, number, end).Pad(0, 8, 0, 8);
     }
 
-    static void AskClose(Model m, ProgramUse u) { m.Question = (T($"{u.Name}을(를) 닫을까요?", $"Close {u.Name}?"), T("저장하지 않은 것이 있으면 앱이 먼저 물어봅니다.", "The app asks first if something is not saved."), T("닫기", "Close"), () => m.Close(u)); m.Draw(); }
+    static void AskClose(Model m, ProgramUse u) { m.Question = (T($"{u.Name}을(를) 닫을까요?", $"Close {u.Name}?"), T("창이 열린 앱은 저장하지 않은 것이 있으면 먼저 물어봅니다. 창이 없는 프로그램은 바로 꺼집니다.", "An app with a window asks first if something is not saved. A program without one ends at once."), T("닫기", "Close"), () => m.Close(u)); m.Draw(); }
     static void AskOff(Model m, ProgramUse u)
     {
         m.Question = (T($"{u.Name}을(를) 끌까요?", $"Turn {u.Name} off?"),

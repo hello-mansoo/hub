@@ -68,7 +68,7 @@ public class ProgramTests
     }
     [Fact] public void WindowsItselfCannotBeTurnedOff()
     {
-        foreach (string p in new[] { @"C:\Windows\System32\svchost.exe", @"C:\Windows\explorer.exe", "System", @"C:\ProgramData\Microsoft\Windows Defender\Platform\4.18\MsMpEng.exe", @"D:\x\WinCrew.exe" }) Assert.True(Known.Guarded(p), p);
+        foreach (string p in new[] { @"C:\Windows\System32\svchost.exe", @"C:\Windows\explorer.exe", "System", @"C:\ProgramData\Microsoft\Windows Defender\Platform\4.18\MsMpEng.exe", @"D:\x\WinCrew.exe", @"C:\Program Files\Common Files\Microsoft Shared\ClickToRun\OfficeClickToRun.exe" }) Assert.True(Known.Guarded(p), p);
         Assert.False(Known.Guarded(@"C:\Program Files\Example\Shield\svc.exe"));
         using var p1 = Waiting(); try { Assert.NotNull(Programs.Close(new ProgramUse { Files = new(StringComparer.OrdinalIgnoreCase) { Ping } })); Assert.False(p1.HasExited); } finally { p1.Kill(); }
         Assert.NotNull(Switch.Do(new Order { Starters = { new Starter { Kind = StarterKind.Service, Id = "Spooler", Program = @"C:\Windows\System32\spoolsv.exe" } } }, App));
@@ -123,6 +123,37 @@ public class ProgramTests
         finally { key.DeleteValue("ExampleLauncher", false); using var ok = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run", true); ok?.DeleteValue("ExampleLauncher", false); Thread.Sleep(300); Remover.Remove(folder); }
     }
 
+    /// <summary>Somebody else may be signed in on the same PC</summary>
+    [Fact] public void ProgramsOfOtherPeopleAreNotOurs()
+    {
+        int mine = Process.GetCurrentProcess().SessionId; var all = Programs.Read(); Assert.Equal(mine, all.Single(p => p.Pid == Process.GetCurrentProcess().Id).Session); Assert.Contains(all, p => p.Session == 0);
+        Assert.True(Programs.Ours(new Programs.Proc { Session = mine })); Assert.False(Programs.Ours(new Programs.Proc { Session = mine + 1 }));
+        // In session 0, beside the services, the account decides. The first one is this person, as Windows gives it for a program that runs.
+        string me = System.Security.Principal.WindowsIdentity.GetCurrent().User.Value; Assert.Equal(me, Native.OwnerOf(Process.GetCurrentProcess().Id));
+        Assert.True(Programs.Ours(me) && Programs.Ours("S-1-5-18") && Programs.Ours("S-1-5-80-1-2-3") && Programs.Ours((string?)null)); Assert.False(Programs.Ours(me + "1") || Programs.Ours("S-1-12-1-2-3-4"));
+        Assert.Contains(all, p => p.Session == 0 && Programs.Ours(p));
+    }
+    /// <summary>A window on another desktop is out of sight, yet a person may have unsaved work in it</summary>
+    [Fact] public void AProgramOnAnotherDesktopIsAskedToo()
+    {
+        string folder = Paths.Local + @"\Programs\Example Notes", exe = Build(folder, "ExampleNotes", "class W : System.Windows.Forms.Form { static void Main() { var w = new W { Text = \"Example Notes\" }; w.FormClosing += (s, e) => e.Cancel = System.Windows.Forms.MessageBox.Show(w, \"Save?\", \"Example Notes\", System.Windows.Forms.MessageBoxButtons.YesNo) != System.Windows.Forms.DialogResult.None; System.Windows.Forms.Application.Run(w); } }", true);
+        using var p = Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false })!; bool moved = false;
+        try
+        {
+            Until(() => Native.OpenWindows().ContainsKey(p.Id), 20, "its window is there"); IntPtr w = Native.OpenWindows()[p.Id][0];
+            // Some of GitHub's machines take no Ctrl+Win+D. Without a second desktop there is nothing to try.
+            int before = Desktops(); bool Away() => DwmGetWindowAttribute(w, 14, out int hidden, 4) == 0 && hidden == 2;
+            for (int i = 0; i < 3 && !Away() && Desktops() == before; i++) Keys(0x11, 0x5B, 0x44);
+            if (!Away() && Desktops() == before) { if (Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY") is { } said) System.IO.File.AppendAllText(said, "NOT TRIED HERE: a program on another desktop. This machine makes no second desktop.\n"); return; }
+            moved = true; Until(Away, 15, "the window is on the other desktop");
+            Assert.True(Native.OpenWindows().ContainsKey(p.Id)); Assert.NotNull(Programs.Close(Look(exe))); Assert.False(p.HasExited);
+        }
+        finally { if (!p.HasExited) p.Kill(); p.WaitForExit(); if (moved) Keys(0x11, 0x5B, 0x73); Thread.Sleep(300); Remover.Remove(folder); }
+        static int Desktops() { using var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops"); return ((k?.GetValue("VirtualDesktopIDs") as byte[])?.Length ?? 16) / 16; }
+        static void Keys(params byte[] keys) { foreach (byte k in keys) keybd_event(k, 0, k == 0x5B ? 1u : 0, IntPtr.Zero); Thread.Sleep(80); foreach (byte k in keys.Reverse()) keybd_event(k, 0, k == 0x5B ? 3u : 2, IntPtr.Zero); Thread.Sleep(1500); }
+    }
+    [System.Runtime.InteropServices.DllImport("user32")] static extern void keybd_event(byte key, byte scan, uint flags, IntPtr x);
+    [System.Runtime.InteropServices.DllImport("dwmapi")] static extern int DwmGetWindowAttribute(IntPtr w, int what, out int value, int size);
     [Fact] public void WhatWasOffBeforeStaysOff()
     {
         const string run = @"Software\Microsoft\Windows\CurrentVersion\Run"; string folder = Paths.Local + @"\Programs\Example Pair", exe = Build(folder, "ExamplePair", "class P { static void Main() { } }", false);

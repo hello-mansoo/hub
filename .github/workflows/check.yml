@@ -68,7 +68,7 @@ jobs:
       - name: The icon, the panel and the window, and how quick they stay while the disk is measured
         if: matrix.part == 'app' && !cancelled()
         timeout-minutes: 5
-        run: $EXE --try --measure ${{ matrix.windows.icons }} && $EXE --try ${{ matrix.windows.icons }} | head -2
+        run: $EXE --try --measure ${{ matrix.windows.icons }} && $EXE --try ${{ matrix.windows.icons }} | grep -E "window is open|✘"
       - name: What it finds here
         if: matrix.part == 'app' && !cancelled()
         timeout-minutes: 3

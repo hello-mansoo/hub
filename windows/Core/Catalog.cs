@@ -81,7 +81,7 @@ public static class Catalog
 
         foreach (string app in w.Sizes.Keys.Select(k => Paths.Rest(k, roaming)).Where(r => r != null).Select(r => r![0]).Distinct(StringComparer.OrdinalIgnoreCase).ToList())
             Add("app:" + app, new Words($"{app} 앱 캐시", $"{app} app cache"), new Words("앱이 화면을 빨리 띄우려고 쌓아 둔 사본", "Copies the app keeps to start faster"), new Words("앱을 열면 다시 만듭니다", "Made again when the app opens"),
-                CacheRule.Electron.Select(c => roaming + @"\" + app + @"\" + c), new[] { app + ".exe" }, 50 * MB, open: false);
+                CacheRule.Electron.Select(c => roaming + @"\" + app + @"\" + c), new[] { app + ".exe" }, 50 * MB, ticked: CacheRule.Chromium(roaming + @"\" + app), open: false);
 
         foreach (string folder in Inside(local).Where(p => CacheRule.OnlyUpdates(Paths.Name(p))))
         {
@@ -145,8 +145,11 @@ public static class Catalog
             bool locked = false;
             for (int i = 0; i < 4 && top.Length > s.Home.Length && !(locked = locks.Any(l => File.Exists(top + @"\" + l))); i++) top = Paths.Up(top);
             if (!locked || s.InUse(project) || s.InUse(top)) return null;
-            return new[] { project, top }.Distinct().SelectMany(Children).Where(p => !TreeWalker.GeneratedNames.Contains(Paths.Name(p))).Concat(new[] { top + @"\.git\index", top + @"\.git\HEAD" })
+            var touched = new[] { project, top }.Distinct().SelectMany(Children).Where(p => !TreeWalker.GeneratedNames.Contains(Paths.Name(p))).Concat(new[] { top + @"\.git\index", top + @"\.git\HEAD" })
                 .Select(File.GetLastWriteTimeUtc).DefaultIfEmpty(DateTime.MinValue).Max();
+            // A file that was only edited, somewhere deep, leaves the folders above it as they were. Seen from here such a project looks idle, so look inside before saying so.
+            if (IsIdle(touched, s) && Remover.Newest(project, n => TreeWalker.GeneratedNames.Contains(n) || Paths.Same(n, ".git")) is var deep && deep > touched) touched = deep;
+            return touched;
         }
         catch (Exception) { return null; }
     }

@@ -59,10 +59,6 @@ public static unsafe class Native
     [StructLayout(LayoutKind.Sequential)] struct BinInfo { public int Size; public long Bytes, Count; }
     [DllImport("shell32", CharSet = CharSet.Unicode)] static extern int SHQueryRecycleBin(string root, ref BinInfo info);
     [DllImport("shell32", CharSet = CharSet.Unicode)] static extern int SHEmptyRecycleBin(IntPtr window, string root, uint flags);
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct FileOperation { public IntPtr Window; public uint What; [MarshalAs(UnmanagedType.LPWStr)] public string From; [MarshalAs(UnmanagedType.LPWStr)] public string? To; public ushort Flags; public int Aborted; public IntPtr Names; [MarshalAs(UnmanagedType.LPWStr)] public string? Title; }
-    [StructLayout(LayoutKind.Sequential, Pack = 1, CharSet = CharSet.Unicode)] struct FileOperation32 { public IntPtr Window; public uint What; [MarshalAs(UnmanagedType.LPWStr)] public string From; [MarshalAs(UnmanagedType.LPWStr)] public string? To; public ushort Flags; public int Aborted; public IntPtr Names; [MarshalAs(UnmanagedType.LPWStr)] public string? Title; }
-    [DllImport("shell32", CharSet = CharSet.Unicode, EntryPoint = "SHFileOperationW")] static extern int SHFileOperation(ref FileOperation op);
-    [DllImport("shell32", CharSet = CharSet.Unicode, EntryPoint = "SHFileOperationW")] static extern int SHFileOperation32(ref FileOperation32 op);
     [DllImport("shell32")] static extern int SHGetKnownFolderPath(ref Guid id, uint flags, IntPtr token, out IntPtr path);
 
     public static (long Bytes, long Count) RecycleBin(string root)
@@ -75,14 +71,79 @@ public static unsafe class Native
     [DllImport("shell32", CharSet = CharSet.Unicode, EntryPoint = "SHQueryRecycleBinW")] static extern int SHQueryRecycleBin32(string root, byte* info);
     public static bool EmptyRecycleBin(string root) => SHEmptyRecycleBin(IntPtr.Zero, root, 1 | 2 | 4) == 0;
 
-    /// <summary>To the Recycle Bin. When something is too large for it, Windows asks the person instead of deleting it for good (FOF_WANTNUKEWARNING).</summary>
-    public static bool Recycle(string path)
+    /// <summary>To the Recycle Bin, or not at all. Windows itself is asked about each thing just before: one that would be deleted for good instead,
+    /// because the bin is switched off or too small for it, stays where it is.</summary>
+    /// <returns>null when it is in the bin, otherwise why it stayed</returns>
+    public static Words? Recycle(string path)
     {
-        const ushort how = 0x0040 | 0x0010 | 0x0004 | 0x0400 | 0x4000;  // ALLOWUNDO, NOCONFIRMATION, SILENT, NOERRORUI, WANTNUKEWARNING
-        if (IntPtr.Size == 4) { var o = new FileOperation32 { What = 3, From = path + "\0", Flags = how }; return SHFileOperation32(ref o) == 0 && o.Aborted == 0; }
-        var op = new FileOperation { What = 3, From = path + "\0", Flags = how };
-        return SHFileOperation(ref op) == 0 && op.Aborted == 0;
+        // Too large for the bin: nothing to ask about. Where its size is not written down, Windows asks.
+        // A bin that overflows loses what was thrown away first, now and then at once: seen with three files that went there together.
+        if (BinHolds(path) is { } most && Gone.Size(path) is var size && size + RecycleBin(System.IO.Path.GetPathRoot(path)).Bytes > most) return size > most ? NoBin : NoRoom;
+        // The shell wants a thread of this kind
+        Words? said = null;
+        var t = new System.Threading.Thread(() => { try { said = ToBin(path); } catch (Exception x) { Problems.Note("bin", x.Message); said = NotMoved; } }); t.SetApartmentState(System.Threading.ApartmentState.STA); t.Start(); t.Join();
+        return said;
     }
+    /// <summary>How many bytes the bin of that disk takes, as set in its properties</summary>
+    static long? BinHolds(string path)
+    {
+        var name = new StringBuilder(80); if (!GetVolumeNameForVolumeMountPoint(System.IO.Path.GetPathRoot(path), name, 80)) return null;
+        string id = name.ToString(); int at = id.IndexOf('{'); if (at < 0) return null;
+        using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume\" + id.Substring(at).TrimEnd('\\'));
+        return k?.GetValue("MaxCapacity") is int mb ? (long)(uint)mb << 20 : null;
+    }
+    [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool GetVolumeNameForVolumeMountPoint(string at, StringBuilder name, int size);
+    static Words? ToBin(string path)
+    {
+        var id = typeof(IShellItem).GUID; int r = SHCreateItemFromParsingName(path, IntPtr.Zero, ref id, out var item);
+        if (r != 0) return NotMoved;
+        var go = (IFileOperation)new FileOperation(); var ask = new Recycling();
+        // With WANTNUKEWARNING Windows itself asks before it deletes something too large for the bin. Without it, that is silently gone.
+        go.SetOperationFlags(0x0040 | 0x0010 | 0x0004 | 0x0400 | 0x4000 | 0x00080000);  // ALLOWUNDO, NOCONFIRMATION, SILENT, NOERRORUI, WANTNUKEWARNING, RECYCLEONDELETE
+        go.DeleteItem(item, ask);
+        r = go.PerformOperations(); go.GetAnyOperationsAborted(out bool stopped);
+        return ask.Refused ? NoBin : r != 0 || stopped ? NotMoved : ask.ForGood ? ForGood : null;
+    }
+    public static readonly Words NotMoved = new("옮기지 못했습니다"), NoBin = new("휴지통이 꺼져 있거나 너무 작아서 그대로 두었습니다. 옮기면 되돌릴 수 없게 지워집니다", "Left where it is: the Recycle Bin is switched off or too small, so it would be deleted for good");
+
+    /// <summary>Windows asked whether to delete it for good, and the person said yes. It did not stay.</summary>
+    public static readonly Words ForGood = new("답하신 대로 완전히 지웠습니다", "Deleted for good, as you answered");
+
+    public static readonly Words NoRoom = new("휴지통에 자리가 모자라 그대로 두었습니다. 더 넣으면 먼저 버린 것이 사라집니다. 휴지통을 비우고 다시 하세요", "Left where it is: the Recycle Bin is nearly full, and what you threw away first would be gone. Empty it, then try again");
+
+    /// <summary>Says no as soon as Windows is about to delete something for good</summary>
+    sealed class Recycling : IFileOperationProgressSink
+    {
+        public bool Refused, ForGood;
+        int IFileOperationProgressSink.PreDeleteItem(uint how, IntPtr item) { if ((how & 0x80) != 0) return 0; Refused = true; return unchecked((int)0x80004004); }  // TSF_DELETE_RECYCLE_IF_POSSIBLE, E_ABORT
+        int IFileOperationProgressSink.StartOperations() => 0; int IFileOperationProgressSink.FinishOperations(int r) => 0;
+        int IFileOperationProgressSink.PreRenameItem(uint f, IntPtr i, IntPtr n) => 0; int IFileOperationProgressSink.PostRenameItem(uint f, IntPtr i, IntPtr n, int r, IntPtr c) => 0;
+        int IFileOperationProgressSink.PreMoveItem(uint f, IntPtr i, IntPtr to, IntPtr n) => 0; int IFileOperationProgressSink.PostMoveItem(uint f, IntPtr i, IntPtr to, IntPtr n, int r, IntPtr c) => 0;
+        int IFileOperationProgressSink.PreCopyItem(uint f, IntPtr i, IntPtr to, IntPtr n) => 0; int IFileOperationProgressSink.PostCopyItem(uint f, IntPtr i, IntPtr to, IntPtr n, int r, IntPtr c) => 0;
+        int IFileOperationProgressSink.PostDeleteItem(uint f, IntPtr i, int r, IntPtr inBin) { if (r >= 0 && inBin == IntPtr.Zero) ForGood = true; return 0; }
+        int IFileOperationProgressSink.PreNewItem(uint f, IntPtr to, IntPtr n) => 0; int IFileOperationProgressSink.PostNewItem(uint f, IntPtr to, IntPtr n, IntPtr t, uint a, int r, IntPtr c) => 0;
+        int IFileOperationProgressSink.UpdateProgress(uint all, uint done) => 0; int IFileOperationProgressSink.ResetTimer() => 0; int IFileOperationProgressSink.PauseTimer() => 0; int IFileOperationProgressSink.ResumeTimer() => 0;
+    }
+    [ComImport, Guid("43826d1e-e718-42ee-bc55-a1e261c37bfe"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IShellItem { }
+    [ComImport, Guid("3ad05575-8857-4850-9277-11b85bdb8e09")] class FileOperation { }
+    // The order is that of the Windows headers; what WinCrew does not call only keeps its place
+    [ComImport, Guid("947aab5f-0a5c-4c13-b4d6-4bf7836fc9f8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IFileOperation
+    {
+        void Advise(IFileOperationProgressSink s, out uint cookie); void Unadvise(uint cookie); void SetOperationFlags(uint flags); void SetProgressMessage(IntPtr m); void SetProgressDialog(IntPtr d); void SetProperties(IntPtr p); void SetOwnerWindow(IntPtr w);
+        void ApplyPropertiesToItem(IntPtr i); void ApplyPropertiesToItems(IntPtr i); void RenameItem(IntPtr i, IntPtr n, IntPtr s); void RenameItems(IntPtr i, IntPtr n); void MoveItem(IntPtr i, IntPtr to, IntPtr n, IntPtr s); void MoveItems(IntPtr i, IntPtr to);
+        void CopyItem(IntPtr i, IntPtr to, IntPtr n, IntPtr s); void CopyItems(IntPtr i, IntPtr to); void DeleteItem(IShellItem item, IFileOperationProgressSink s); void DeleteItems(IntPtr i); void NewItem(IntPtr to, uint a, IntPtr n, IntPtr t, IntPtr s);
+        [PreserveSig] int PerformOperations(); void GetAnyOperationsAborted([MarshalAs(UnmanagedType.Bool)] out bool stopped);
+    }
+    [ComImport, Guid("04b0f1a7-9490-44bc-96e1-4296a31252e2"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IFileOperationProgressSink
+    {
+        [PreserveSig] int StartOperations(); [PreserveSig] int FinishOperations(int r); [PreserveSig] int PreRenameItem(uint f, IntPtr i, IntPtr n); [PreserveSig] int PostRenameItem(uint f, IntPtr i, IntPtr n, int r, IntPtr c);
+        [PreserveSig] int PreMoveItem(uint f, IntPtr i, IntPtr to, IntPtr n); [PreserveSig] int PostMoveItem(uint f, IntPtr i, IntPtr to, IntPtr n, int r, IntPtr c); [PreserveSig] int PreCopyItem(uint f, IntPtr i, IntPtr to, IntPtr n); [PreserveSig] int PostCopyItem(uint f, IntPtr i, IntPtr to, IntPtr n, int r, IntPtr c);
+        [PreserveSig] int PreDeleteItem(uint how, IntPtr item); [PreserveSig] int PostDeleteItem(uint f, IntPtr i, int r, IntPtr c); [PreserveSig] int PreNewItem(uint f, IntPtr to, IntPtr n); [PreserveSig] int PostNewItem(uint f, IntPtr to, IntPtr n, IntPtr t, uint a, int r, IntPtr c);
+        [PreserveSig] int UpdateProgress(uint all, uint done); [PreserveSig] int ResetTimer(); [PreserveSig] int PauseTimer(); [PreserveSig] int ResumeTimer();
+    }
+    [DllImport("shell32", CharSet = CharSet.Unicode)] static extern int SHCreateItemFromParsingName(string path, IntPtr x, ref Guid id, out IShellItem item);
 
     public static string? KnownFolder(string id)
     {
@@ -104,6 +165,15 @@ public static unsafe class Native
     [DllImport("kernel32")] public static extern bool CloseHandle(IntPtr h);
     [DllImport("kernel32")] public static extern uint GetCurrentProcessId();
     public const uint Terminate = 1;
+    [DllImport("advapi32", SetLastError = true)] static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
+    /// <summary>The account a program runs as, as S-1-…; null when Windows does not say</summary>
+    public static string? OwnerOf(int pid)
+    {
+        IntPtr p = OpenProcess(0x1000, false, pid), token = IntPtr.Zero; if (p == IntPtr.Zero) return null;  // QUERY_LIMITED_INFORMATION
+        try { if (!OpenProcessToken(p, 8, out token)) return null; using var who = new System.Security.Principal.WindowsIdentity(token); return who.User?.Value; }  // TOKEN_QUERY
+        catch (Exception x) when (x is ArgumentException or UnauthorizedAccessException or System.Security.SecurityException) { return null; }
+        finally { if (token != IntPtr.Zero) CloseHandle(token); CloseHandle(p); }
+    }
 
     /// <summary>The program file of any process, also of services, without being administrator (undocumented: SystemProcessIdInformation)</summary>
     public static string ImageOf(IntPtr id)
@@ -136,13 +206,19 @@ public static unsafe class Native
     [DllImport("dwmapi")] static extern int DwmGetWindowAttribute(IntPtr w, int what, out int value, int size);
     [DllImport("user32", CharSet = CharSet.Unicode)] public static extern bool PostMessage(IntPtr w, uint message, IntPtr a, IntPtr b);
 
-    /// <summary>The windows a person sees on the taskbar, by process</summary>
+    [ComImport, Guid("a5cd92ff-29be-454c-8d04-d82879fb3f1b"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IVirtualDesktopManager { [PreserveSig] int IsWindowOnCurrentVirtualDesktop(IntPtr w, [MarshalAs(UnmanagedType.Bool)] out bool here); }
+    [ComImport, Guid("aa509086-5ca9-4c25-8f95-589d3c07b48a")] class VirtualDesktopManager { }
+    /// <summary>On another desktop. When Windows does not say, it counts as open: then the program is asked, not ended.</summary>
+    static bool Elsewhere(IntPtr w) { try { return ((IVirtualDesktopManager)new VirtualDesktopManager()).IsWindowOnCurrentVirtualDesktop(w, out bool here) != 0 || !here; } catch (Exception) { return true; } }
+
+    /// <summary>The windows a person has open, on every desktop, by process</summary>
     public static Dictionary<int, List<IntPtr>> OpenWindows()
     {
         var all = new Dictionary<int, List<IntPtr>>();
         EnumWindows((w, _) =>
         {
-            if (IsWindowVisible(w) && GetWindow(w, 4) == IntPtr.Zero && GetWindowTextLength(w) > 0 && !(DwmGetWindowAttribute(w, 14, out int hidden, 4) == 0 && hidden != 0))
+            // Windows hides the window of an app that only rests in the background, and every window on another desktop (Win+Tab). Those a person has open.
+            if (IsWindowVisible(w) && GetWindow(w, 4) == IntPtr.Zero && GetWindowTextLength(w) > 0 && !(DwmGetWindowAttribute(w, 14, out int hidden, 4) == 0 && hidden != 0 && !Elsewhere(w)))
             {
                 GetWindowThreadProcessId(w, out int id);
                 if (!all.TryGetValue(id, out var list)) all[id] = list = new();

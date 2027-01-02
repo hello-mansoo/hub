@@ -27,10 +27,10 @@ public sealed class CleanSummary
 
 public sealed class Cleaner
 {
-    readonly DeleteRules rules; readonly Func<HashSet<string>?> running; readonly Func<string, bool> recycle; readonly string? log; readonly Surroundings around;
+    readonly DeleteRules rules; readonly Func<HashSet<string>?> running; readonly Func<string, Words?> recycle; readonly string? log; readonly Surroundings around;
 
     /// <param name="running">Program files running now. null when Windows does not say: then nothing is deleted.</param>
-    public Cleaner(DeleteRules? rules = null, Func<HashSet<string>?>? running = null, Func<string, bool>? recycle = null, string? log = null, Surroundings? around = null)
+    public Cleaner(DeleteRules? rules = null, Func<HashSet<string>?>? running = null, Func<string, Words?>? recycle = null, string? log = null, Surroundings? around = null)
     {
         this.rules = rules ?? new DeleteRules(); this.running = running ?? (() => Programs.RunningFiles() is { Count: > 0 } r ? r : null); this.recycle = recycle ?? Native.Recycle; this.log = log;
         this.around = around ?? new Surroundings { Home = this.rules.Home };
@@ -42,7 +42,8 @@ public sealed class Cleaner
         foreach (var i in items)
         {
             progress?.Invoke(i);
-            var (ok, message) = Clean(i);
+            var (ok, message) = (false, InUse);
+            try { (ok, message) = Clean(i); } catch (Exception x) { Problems.Note("clean", x.ToString()); message = new Words(x.Message); }
             s.Results.Add(new CleanResult { Id = i.Id, Title = i.Title, Ok = ok, Message = message });
         }
         s.FreeAfter = Volume.Now().Free;
@@ -59,6 +60,7 @@ public sealed class Cleaner
         {
             case Act.DockerBuildCache or Act.DockerDanglingImages:
                 if (Docker.Path is not { } docker) return (false, new Words("Docker를 찾지 못했습니다", "Docker was not found"));
+                if (!Docker.Here(docker)) return (false, new Words("Docker가 다른 컴퓨터를 보고 있어 그대로 두었습니다", "Docker works on another computer now, so nothing was touched"));
                 bool done = Run.Program(docker, item.Act == Act.DockerBuildCache ? new[] { "builder", "prune", "-f" } : new[] { "image", "prune", "-f" }, 180).Ok;
                 return (done, done ? new Words("비웠습니다", "Cleared") : new Words("Docker가 응답하지 않았습니다", "Docker did not answer"));
             case Act.EmptyBin:
@@ -79,8 +81,10 @@ public sealed class Cleaner
                 if (failed.Count == item.Paths.Count) return (false, failed[0]);
                 return (true, new Words($"{failed.Count}곳은 남았습니다: {failed[0].Ko}", $"{failed.Count} left: {failed[0].En}"));
             case Act.Recycle:
-                int stayed = item.Paths.Count(p => around.InUse(p) || rules.BinRefusal(p) != null || !recycle(p));
-                return stayed == 0 ? (true, new Words("휴지통으로 옮겼습니다", "Moved to the Recycle Bin")) : (false, new Words($"{stayed}개를 옮기지 못했습니다", $"{stayed} could not be moved"));
+                var stayed = item.Paths.Select(p => around.InUse(p) ? InUse : rules.BinRefusal(p) ?? recycle(p)).Where(w => w != null).ToList();
+                bool forGood = stayed.RemoveAll(w => w!.Equals(Native.ForGood)) > 0;
+                if (stayed.Count == 0) return (true, forGood ? Native.ForGood : new Words("휴지통으로 옮겼습니다", "Moved to the Recycle Bin"));
+                return (false, !stayed[0]!.Equals(Native.NotMoved) && stayed.All(w => w!.Equals(stayed[0]!)) ? stayed[0]! : new Words($"{stayed.Count}개를 옮기지 못했습니다", $"{stayed.Count} could not be moved"));
             default:
                 return (false, new Words("지우는 항목이 아닙니다", "Nothing to delete here"));
         }
@@ -109,7 +113,7 @@ public sealed class Gone
         }
         return found;
     }
-    static long Size(string path)
+    internal static long Size(string path)
     {
         try { if (!Directory.Exists(path)) return new FileInfo(path).Length; } catch (Exception) { return 0; }
         return new TreeWalker(new[] { new TreeWalker.Root(path, 0) }, threads: 2).Go().Sizes.TryGetValue(path, out var t) ? t.Bytes : 0;
@@ -204,12 +208,13 @@ public static unsafe class Remover
 
     /// <summary>What was begun and not ended, one path in a line</summary>
     public static string Notes => Paths.Support + @"\removing.txt";
-    static string[] Begun() { try { return File.Exists(Notes) ? File.ReadAllLines(Notes) : Array.Empty<string>(); } catch (IOException) { return Array.Empty<string>(); } }
-    static void Note(string path) { using var f = new FileStream(Notes, FileMode.Append); byte[] b = Encoding.UTF8.GetBytes(path + "\r\n"); f.Write(b, 0, b.Length); f.Flush(true); }
+    static string[] Begun() { try { return File.Exists(Notes) ? File.ReadAllLines(Notes) : Array.Empty<string>(); } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { return Array.Empty<string>(); } }
+    // On a disk without a free byte there is no note. Deleting is what helps then, and the next delete of the same folder ends one that was cut short.
+    static void Note(string path) { try { using var f = new FileStream(Notes, FileMode.Append); byte[] b = Encoding.UTF8.GetBytes(path + "\r\n"); f.Write(b, 0, b.Length); f.Flush(true); } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { } }
     static void Forget(string path)
     {
         string[] all = Begun(), left = all.Where(p => p != path).ToArray();
-        if (left.Length < all.Length) try { if (left.Length == 0) File.Delete(Notes); else File.WriteAllLines(Notes, left); } catch (IOException) { }
+        if (left.Length < all.Length) try { if (left.Length == 0) File.Delete(Notes); else File.WriteAllLines(Notes, left); } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { }
     }
     static bool End(string aside) { uint about = Native.GetFileAttributes(Paths.Long(aside)); return about == Native.NoFile || Delete(aside, about); }
     /// <summary>Ends what an earlier WinCrew began. The same rules decide again.</summary>
@@ -232,10 +237,11 @@ public static unsafe class Remover
     static readonly HashSet<string> code = new(StringComparer.OrdinalIgnoreCase) { ".exe", ".dll", ".pyd", ".node", ".ocx", ".cpl", ".scr", ".com" };
 
     /// <summary>The newest change of any file inside</summary>
-    public static DateTime Newest(string path)
+    /// <param name="skip">Names of folders that say nothing</param>
+    public static DateTime Newest(string path, Func<string, bool>? skip = null)
     {
         long newest = 0;
-        void Look(string folder, int depth = 0) { if (depth <= TreeWalker.Deepest) foreach (var x in List(folder)) if ((x.About & Native.IsFolder) == 0) newest = Math.Max(newest, x.Changed); else if ((x.About & Native.IsLink) == 0) Look(folder + @"\" + x.Name, depth + 1); }
+        void Look(string folder, int depth = 0) { if (depth <= TreeWalker.Deepest) foreach (var x in List(folder)) if ((x.About & Native.IsFolder) == 0) newest = Math.Max(newest, x.Changed); else if ((x.About & Native.IsLink) == 0 && skip?.Invoke(x.Name) != true) Look(folder + @"\" + x.Name, depth + 1); }
         Look(path); return DateTime.FromFileTimeUtc(Math.Max(0, newest));
     }
 
@@ -279,10 +285,14 @@ public static class Docker
 {
     public static string? Path => new[] { Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles) + @"\Docker\Docker\resources\bin\docker.exe" }.FirstOrDefault(File.Exists);
 
+    /// <summary>Docker can be set to work on another computer (a context, DOCKER_HOST). What lies there is not on this disk and not ours to clear.</summary>
+    public static bool Here(string docker) => Here(Environment.GetEnvironmentVariable("DOCKER_HOST") ?? "", Run.Program(docker, new[] { "context", "show" }, 5).Out.Trim());
+    public static bool Here(string host, string context) => (host == "" || host.StartsWith("npipe:")) && context is ("default" or "desktop-linux" or "desktop-windows" or "rancher-desktop");
+
     /// <summary>What "docker system df" says may go: build cache and unnamed images. null when Docker is off.</summary>
     public static (long Build, long Dangling)? Reclaimable()
     {
-        if (Path is not { } docker) return null;
+        if (Path is not { } docker || !Here(docker)) return null;
         var r = Run.Program(docker, new[] { "system", "df", "--format", "{{.Type}}\t{{.Reclaimable}}" }, 12);
         if (!r.Ok) return null;
         long build = Lines(r.Out).Select(l => l.Split('\t')).Where(c => c.Length == 2 && c[0] == "Build Cache").Sum(c => Parse(c[1]));

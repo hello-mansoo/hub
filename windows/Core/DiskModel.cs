@@ -60,6 +60,9 @@ public sealed class DiskItem
     /// <summary>Why it cannot go now, if something is using it</summary>
     public Words? Busy { get; set; }
     public DateTime? Changed { get; set; }
+    /// <summary>A person's own file in the OneDrive folder (OneDrive, or OneDrive - Company): what goes from there goes from every device</summary>
+    public bool InCloud() => Act == Act.Recycle && Paths.Any(Cloud);
+    public static bool Cloud(string path) => Crew.Paths.Rest(path, Crew.Paths.Home) is { } r && r[0].StartsWith("OneDrive", StringComparison.OrdinalIgnoreCase);
     /// <summary>Ticked when the list first appears. Only for things WinCrew knows by name.</summary>
     public bool Ticked { get; set; } = true;
     /// <summary>What it consists of. Empty when there is nothing to choose from; otherwise together exactly Paths.</summary>
@@ -111,6 +114,18 @@ public sealed class DiskReport
     /// <summary>Only the caches: the rest is still being measured</summary>
     public bool Partial { get; set; }
     public long Used => Total - Free;
+
+    /// <summary>The pins of now, on a result that may be older than they are</summary>
+    public void Pin(ICollection<string> kept) { foreach (var i in Items) if (i.Tier != Tier.Review && i.Act != Act.None) i.Tier = kept.Contains(i.Id) ? Tier.Keep : Tier.Safe; }
+    /// <summary>What is ticked in a new result. What was there before stays as it was; something new follows its rule, unless the person once unticked it.</summary>
+    public HashSet<string> Ticks(DiskReport? before, ICollection<string> ticked, ICollection<string> unticked)
+    {
+        var known = new HashSet<string>(before?.Items.Select(i => i.Id) ?? Array.Empty<string>());
+        return new(Items.Where(i => i.Tier != Tier.Keep && (known.Contains(i.Id) ? ticked.Contains(i.Id) : i.Ticked && !unticked.Contains(i.Id))).Select(i => i.Id));
+    }
+    /// <summary>What is still ticked after a delete: nothing that is gone, and no bin that has just got something new. Nobody has said yes to that.</summary>
+    public HashSet<string> TicksAfter(ICollection<string> ticked, bool filled) => new(Items.Where(i => ticked.Contains(i.Id) && !(filled && i.Id == "trash")).Select(i => i.Id));
+
     public List<DiskItem> Of(Tier tier) => Items.Where(i => i.Tier == tier).OrderByDescending(i => i.Bytes).ToList();
 }
 

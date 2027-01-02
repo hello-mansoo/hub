@@ -16,6 +16,8 @@ public sealed class Prefs
 {
     public List<string>? Kept { get; set; }
     public List<string> LeftOut { get; set; } = new();
+    /// <summary>Rows a person unticked although their rule ticks them</summary>
+    public List<string> Unticked { get; set; } = new();
     public double Hours { get; set; }
     public int Floor { get; set; } = 20;
     public bool DarkOnClose { get; set; } = true;
@@ -53,7 +55,12 @@ public sealed class Model
     public readonly HashSet<string> Kept, LeftOut;
     public bool Confirming;
     DateTime asked;
-    public void Ask() { Confirming = true; asked = DateTime.UtcNow; Draw(); }
+    public void Ask()
+    {
+        // All that is in the bin goes, so the question gives its size of this moment
+        if (!Demo && Chosen.Any(i => i.Act == Crew.Act.EmptyBin) && Catalog.Bin(Native.RecycleBin(Path.GetPathRoot(Paths.Home))) is { } bin) Report!.Settle(new List<Gone>(), Free, bin);
+        Confirming = true; asked = DateTime.UtcNow; Draw();
+    }
     /// <summary>How many of the chosen things are done, for the line that says so</summary>
     public int CleanStep, CleanTotal;
     public Words? Cleaning;
@@ -191,9 +198,9 @@ public sealed class Model
     void Take(DiskReport r)
     {
         foreach (var (gone, bin) in deletedMeanwhile) r.Settle(gone, r.Free, bin);
-        // What a person unticked stays unticked; something new follows its rule
-        var known = new HashSet<string>(Report?.Items.Select(i => i.Id) ?? Array.Empty<string>());
-        Ticked = new(r.Items.Where(i => known.Contains(i.Id) ? Ticked.Contains(i.Id) : i.Ticked).Select(i => i.Id));
+        r.Pin(Kept); Ticked = r.Ticks(Report, Ticked, Prefs.Unticked);
+        // A question that stands on the screen was about the list before this one
+        Confirming = false;
         Report = r; Running = Crew.Programs.RunningFiles(); Swap = Catalog.Swap(Paths.Home);
         Draw(); IconChanged?.Invoke();
     }
@@ -203,8 +210,9 @@ public sealed class Model
     {
         Outcome = null;
         var some = i.Pieces.Where(p => LeftOut.Contains(p.Id)).Select(p => p.Id).ToList();
+        Prefs.Unticked.Remove(i.Id);
         if (!Ticked.Contains(i.Id)) { Ticked.Add(i.Id); if (some.Count == i.Pieces.Count) LeftOut.ExceptWith(some); }
-        else if (some.Count == 0) Ticked.Remove(i.Id);
+        else if (some.Count == 0) { Ticked.Remove(i.Id); Prefs.Unticked.Add(i.Id); }
         else LeftOut.ExceptWith(some);
         Save(); Draw();
     }
@@ -213,8 +221,8 @@ public sealed class Model
         Outcome = null;
         if (IsOn(p, of)) LeftOut.Add(p.Id);
         else if (Ticked.Contains(of.Id)) LeftOut.Remove(p.Id);
-        else { LeftOut.UnionWith(of.Pieces.Select(x => x.Id)); LeftOut.Remove(p.Id); Ticked.Add(of.Id); }
-        if (of.Without(LeftOut) == null) Ticked.Remove(of.Id);
+        else { LeftOut.UnionWith(of.Pieces.Select(x => x.Id)); LeftOut.Remove(p.Id); Ticked.Add(of.Id); Prefs.Unticked.Remove(of.Id); }
+        if (of.Without(LeftOut) == null) { Ticked.Remove(of.Id); Prefs.Unticked.Add(of.Id); }
         Save(); Draw();
     }
     /// <summary>The pin: keep it from now on, or let it go again</summary>
@@ -237,7 +245,7 @@ public sealed class Model
         Cleaning = null; Outcome = s;
         if (s.Results.FirstOrDefault(r => r.Message.En.Contains("could not be")) is { } stayed) Fail(new Words("디스크 정리", "Clean up"), $"{stayed.Title.Text}: {stayed.Message.Text}");
         // Only what was deleted is looked at again. Measuring everything after each delete would be minutes of work for numbers that are known.
-        Report!.Settle(left, s.FreeAfter, full); if (Progress != null) deletedMeanwhile.Add((left, full));
+        Report!.Settle(left, s.FreeAfter, full); Ticked = Report!.TicksAfter(Ticked, full != null); if (Progress != null) deletedMeanwhile.Add((left, full));
         Draw(); IconChanged?.Invoke(); SaveReport();
     }
 
@@ -315,7 +323,7 @@ public sealed class Model
         Tick(); IconChanged?.Invoke(); LookForNew();
         if (!Prefs.Watch || Prefs.TurnedOff.Count == 0) return;
         var off = Prefs.TurnedOff.ToList(); var visiting = Visits.Where(v => v.Value > DateTime.UtcNow).Select(v => v.Key).ToList();
-        var back = await Task.Run(() => Crew.Programs.Read().Select(p => p.Path).Where(p => off.Contains(p, StringComparer.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).Select(p => (Path: p, About: Crew.Programs.Describe(p))).Where(x => !visiting.Contains(Crew.Programs.Key(x.Path, x.About))).ToList());
+        var back = await Task.Run(() => Crew.Programs.Read().Where(p => off.Contains(p.Path, StringComparer.OrdinalIgnoreCase) && Crew.Programs.Ours(p)).Select(p => p.Path).Distinct(StringComparer.OrdinalIgnoreCase).Select(p => (Path: p, About: Crew.Programs.Describe(p))).Where(x => !visiting.Contains(Crew.Programs.Key(x.Path, x.About))).ToList());
         if (back.Count == 0) return;
         Tell(T("꺼 둔 프로그램이 다시 켜졌습니다", "A program you turned off is running again"), string.Join(", ", back.Select(x => x.About.Name).Distinct()));
     }

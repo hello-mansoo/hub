@@ -22,6 +22,9 @@ public sealed class CacheRule
     /// <summary>Folders with the same four caches inside every Electron app</summary>
     public static readonly HashSet<string> Electron = new(StringComparer.OrdinalIgnoreCase) { "Cache", "Code Cache", "GPUCache", "CachedData" };
 
+    /// <summary>Made with Electron for certain: Chromium leaves these beside its "Cache". Any other program may call a folder "Cache" too, and then a person decides.</summary>
+    public static bool Chromium(string app) => System.IO.File.Exists(app + @"\Local State") || System.IO.Directory.Exists(app + @"\Code Cache") || System.IO.Directory.Exists(app + @"\GPUCache");
+
     /// <summary>Whole folders that hold nothing but updates (electron-updater, Squirrel)</summary>
     public static bool OnlyUpdates(string folder) => folder.EndsWith("-updater", StringComparison.OrdinalIgnoreCase) || Crew.Paths.Same(folder, "SquirrelTemp");
 

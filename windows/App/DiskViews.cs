@@ -132,7 +132,7 @@ public static class DiskViews
         {
             var bad = o.Results.Where(r => !r.Ok).ToList(); bool binned = o.Results.Any(r => r.Ok && r.Message.En.StartsWith("Moved")), fine = bad.Count == 0;
             bool more = !binned && m.Items(Tier.Review).Count > 0 && !(m.Page == Page.Disk && m.Tier == Tier.Review && !m.ShowParts);
-            return Bar(fine ? "\uEC61" : "\uE7BA", binned ? T("휴지통으로 옮겼습니다", "Moved to the Recycle Bin") : o.Gained < 1_000_000 ? T("지웠습니다", "Deleted") : T($"빈 공간이 {Format.Size(o.Gained)} 늘었습니다", $"{Format.Size(o.Gained)} more free space"),
+            return Bar(fine ? "\uEC61" : "\uE7BA", bad.Count == o.Results.Count ? T("지우지 않았습니다", "Nothing was deleted") : binned ? T("휴지통으로 옮겼습니다", "Moved to the Recycle Bin") : o.Gained < 1_000_000 ? T("지웠습니다", "Deleted") : T($"빈 공간이 {Format.Size(o.Gained)} 늘었습니다", $"{Format.Size(o.Gained)} more free space"),
                 !fine ? string.Join("\n", bad.Select(b => $"{b.Title.Text}: {b.Message.Text}")) : binned ? T("휴지통을 비우면 공간이 늘어납니다", "Empty the Recycle Bin to get the space") : T($"지금 {Format.Size(m.Free)} 비어 있습니다", $"{Format.Size(m.Free)} is free now"),
                 null, fine ? "green" : "orange", fine ? "tintGreen" : "tintOrange",
                 binned ? Quiet(T("휴지통 열기", "Open the Recycle Bin"), () => m.Reveal(new[] { "shell:RecycleBinFolder" }), tall: true) : more ? Quiet(T("큰 파일·폴더 보기", "See large files"), () => ToLargeFiles(m, open), tall: true) : null,
@@ -146,7 +146,7 @@ public static class DiskViews
         var cancel = Quiet(T("취소", "Cancel"), () => { m.Confirming = false; m.Draw(); }, tall: true); cancel.IsCancel = true;
         return Bar(null, good ? T($"{bytes}를 지울까요?", $"Delete {bytes}?") : T($"{bytes}를 휴지통으로 옮길까요?", $"Move {bytes} to the Recycle Bin?"),
             names + ". " + (good ? T("필요해지면 앱이 다시 만들거나 내려받습니다", "Apps make or download them again when needed") : T("휴지통에서 되돌릴 수 있습니다", "You can put them back from the Recycle Bin")),
-            items.Any(i => i.Id == "trash") ? T("휴지통을 비우면 되돌릴 수 없습니다", "Emptying the Recycle Bin cannot be undone") : null, "text", "accentSoft",
+            items.Any(i => i.Id == "trash") ? T("휴지통을 비우면 되돌릴 수 없습니다", "Emptying the Recycle Bin cannot be undone") : items.Any(i => i.InCloud()) ? T("OneDrive에 있는 것은 다른 기기에서도 사라집니다", "What is in OneDrive leaves your other devices too") : null, "text", "accentSoft",
             cancel, Primary(good ? T("지우기", "Delete") : T("휴지통으로", "Move to the Recycle Bin"), () => m.Clean(items)));
     }
 

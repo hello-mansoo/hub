@@ -6,11 +6,11 @@ import Testing
 @Suite struct DeleteRulesTests {
     @Test func allowsOnlyPlacesThatComeBack() {
         let r = DeleteRules(home: "/Users/x", scratch: "/private/tmp/claude-501")
-        let yes = ["/Users/x/Library/Caches/pip", "/Users/x/Library/Caches/Google/Chrome", "/Users/x/.npm/_cacache", "/Users/x/Library/Application Support/Notion/Code Cache",
+        let yes = ["/Users/x/Library/Caches/pip", "/Users/x/Library/Caches/JetBrains/IntelliJIdea2023.2/index", "/Users/x/Library/Caches/Google/Chrome", "/Users/x/.npm/_cacache", "/Users/x/Library/Application Support/Notion/Code Cache",
                    "/Users/x/.Trash/old.zip", "/Users/x/work/app/node_modules", "/private/tmp/claude-501/s/12/scratchpad/w/node_modules", "/Users/x/.gradle/caches"]
         let no = ["/", "", "relative", "/Users/x", "/Users/x/Library", "/Users/x/Library/Caches", "/Users/x/Desktop/a.mov", "/Users/x/.Trash", "/Users/x/Library/Caches/../Mail", "/Users/x/Library/Caches//a",
                   "/Users/x/Library/Application Support/Notion", "/Users/x/Library/Application Support/Notion/notion.db", "/Users/x/Library/Application Support/a/b/Cache", "/Users/x/.npm", "/Users/x/.gradle", "/Users/x/.gradle/gradle.properties",
-                  "/Users/x/Library/Caches/JetBrains/IntelliJIdea2023.2/LocalHistory", "/Users/x/.nvm/versions/node/lib/node_modules", "/Users/x/Library/thing/node_modules", "/Users/x/node_modules", "/Users/y/work/app/node_modules",
+                  "/Users/x/Library/Caches/JetBrains/IntelliJIdea2023.2/LocalHistory", "/Users/x/Library/Caches/JetBrains/IntelliJIdea2023.2/caches", "/Users/x/Library/Caches/JetBrains/IntelliJIdea2023.2", "/Users/x/Library/Caches/JetBrains", "/Users/x/Library/Caches/Google", "/Users/x/Library/Caches/Google/AndroidStudio2023.1/caches", "/Users/x/.nvm/versions/node/lib/node_modules", "/Users/x/Library/thing/node_modules", "/Users/x/node_modules", "/Users/y/work/app/node_modules",
                   "/private/tmp/claude-501/s/12", "/private/tmp/claude-501/s/12/scratchpad", "/private/tmp/claude-501-evil/s/1/node_modules", "/Users/x/orca/research-data/x", "/usr/local/lib/node_modules"]
         for p in yes { #expect(r.refusal(p) == nil, "\(p)") }
         for p in no { #expect(r.refusal(p) != nil, "\(p)") }
@@ -95,7 +95,7 @@ import Testing
     @Test func sortsAMacIntoWhatMayGoAndWhatStays() {
         let h = FakeHome(), mb = 1024
         h.file("Library/Caches/Google/Chrome/a", kb: 60 * mb)
-        h.file("Library/Caches/JetBrains/IntelliJIdea2023.2/index/a", kb: 40 * mb); h.file("Library/Caches/JetBrains/IntelliJIdea2023.2/LocalHistory/h", kb: 30 * mb)
+        h.file("Library/Caches/JetBrains/IntelliJIdea2023.2/index/a", kb: 40 * mb); h.file("Library/Caches/JetBrains/IntelliJIdea2023.2/LocalHistory/h", kb: 30 * mb); h.file("Library/Caches/JetBrains/IntelliJIdea2023.2/caches/c", kb: 30 * mb)
         h.file("Library/Caches/ms-playwright/chromium-1208/a", kb: 30 * mb); h.file("Library/Caches/ms-playwright/chromium-1243/a", kb: 30 * mb)
         // Profiles in which somebody is signed in lie in the same folder
         for p in ["mcp-chrome-1a2b3c4", "mcp-chrome-1234567"] { h.file("Library/Caches/ms-playwright/\(p)/a", kb: 30 * mb); #expect(DeleteRules(home: h.home).refusal(h.home + "/Library/Caches/ms-playwright/" + p) != nil) }
@@ -237,6 +237,42 @@ import Testing
         #expect(parts.first { $0.id == "macos" }?.bytes == 600_000_000 && parts.first { $0.id == "swap" }?.bytes == 400_000_000)
         #expect(parts.last?.id == Catalog.unseen && parts.last!.bytes < 2_000_000_000)
         #expect(parts.first { $0.id == "appdata" }!.bytes < 400_000)
+    }
+}
+
+/// What a person chose holds after the next look at the disk, and after a restart
+@Suite struct ChoiceTests {
+    func list(_ items: DiskItem...) -> DiskReport { DiskReport(at: Date(), seconds: 1, total: 1, free: 0, items: items, parts: [], denied: 0) }
+    func row(_ id: String, ticked: Bool = true, _ action: Action = .remove(["/x"]), _ tier: Tier = .safe) -> DiskItem { DiskItem(id: id, tier: tier, title: Words(id), why: Words(""), bytes: 50_000_000, places: [], action: action, ticked: ticked) }
+
+    @Test func aPinHoldsOnAResultThatIsOlder() {
+        var r = list(row("temp"), row("npm", .remove(["/x"]), .keep), row("docker", ticked: false, .none, .keep), row("film", ticked: false, .trash(["/x"]), .review)); r.pin(["temp"])
+        #expect(r.items.map(\.tier) == [.keep, .safe, .keep, .review] && r.ticks(before: nil, [], unticked: []) == ["npm"])
+    }
+    @Test func whatWasUntickedStaysUnticked() {
+        let r = list(row("temp"), row("chrome"), row("trash", ticked: false))
+        #expect(r.ticks(before: nil, [], unticked: ["temp"]) == ["chrome"])  // after a restart
+        #expect(r.ticks(before: list(row("temp"), row("chrome")), ["temp"], unticked: []) == ["temp"])  // after another look at the disk
+    }
+    @Test func aTrashThatGotSomethingNewIsNotTicked() {
+        let emptied = list(row("chrome")), again = list(row("chrome"), row("trash", ticked: false)), ticked: Set = ["chrome", "trash", "temp"]
+        #expect(emptied.ticks(after: ticked, filled: false) == ["chrome"] && again.ticks(after: ticked, filled: true) == ["chrome"] && again.ticks(after: ticked, filled: false) == ["chrome", "trash"])
+    }
+    @Test func dockerOnAnotherComputerIsLeftAlone() {
+        #expect(Docker.here(host: "", context: "default") && Docker.here(host: "unix:///var/run/docker.sock", context: "default") && Docker.here(host: "", context: "desktop-linux") && Docker.here(host: "", context: "colima-work"))
+        #expect(!Docker.here(host: "tcp://10.0.0.5:2375", context: "default") && !Docker.here(host: "ssh://me@server", context: "colima") && !Docker.here(host: "", context: "server") && !Docker.here(host: "", context: ""))
+    }
+    /// A file edited in place changes no folder above it
+    @Test func aProjectEditedDeepInsideIsNotIdle() throws {
+        let h = FakeHome(), fm = FileManager.default
+        for p in ["idle", "alive"] { h.file("work/\(p)/node_modules/a.js", kb: 60_000, daysOld: 90); for f in ["package.json", "package-lock.json", "src/a/b/page.js"] { h.file("work/\(p)/\(f)", daysOld: f.hasPrefix("src") && p == "alive" ? 0 : 90) } }
+        for p in ["idle", "alive"] { for d in ["/src/a/b", "/src/a", "/src", ""] { try fm.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -90 * 86400)], ofItemAtPath: h.home + "/work/" + p + d) } }
+        #expect(Catalog.items(h.walk(), h.around()).first { $0.id == "idle-modules" }?.action == .remove([h.home + "/work/idle/node_modules"]))
+    }
+    @Test func aCacheOfAnUnknownAppIsNotTicked() {
+        let h = FakeHome(), support = "Library/Application Support/"
+        h.file(support + "Chat/Cache/f", kb: 60_000); h.file(support + "Chat/Local State"); h.file(support + "Tool/Cache/f", kb: 60_000)
+        let items = Catalog.items(h.walk(), h.around()); #expect(items.first { $0.id == "app:Chat" }?.ticked == true && items.first { $0.id == "app:Tool" }?.ticked == false)
     }
 }
 

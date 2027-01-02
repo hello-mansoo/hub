@@ -65,6 +65,12 @@ public class RemoverTests
         File.WriteAllLines(Remover.Notes, new[] { a, private_ }); Remover.Continue(h.Rules);
         Assert.False(Directory.Exists(a + Left)); Assert.True(Directory.Exists(private_ + Left), "the rules decide again"); Assert.False(File.Exists(Remover.Notes));
     }
+    /// <summary>A disk without a free byte takes no note, and that is when somebody needs to delete</summary>
+    [Fact] public void DeletesWithoutANoteToo()
+    {
+        using var h = new FakeHome(); h.Put(@"old\x"); Directory.CreateDirectory(Remover.Notes);
+        try { Assert.Null(Remover.Remove(h["old"])); Assert.False(Directory.Exists(h["old"])); Remover.Continue(h.Rules); } finally { Directory.Delete(Remover.Notes); }
+    }
     [Fact] public void AFolderWithAProgramThatRunsStaysWhole()
     {
         using var h = new FakeHome(); h.Put(@"tool\data.txt"); h.Put(@"tool\bin\other.dll"); File.Copy(Ping, h[@"tool\bin\tool.exe"]);
@@ -108,12 +114,12 @@ public class RulesTests
     {
         var r = new DeleteRules(@"C:\Users\me");
         foreach (string ok in new[] { @"AppData\Local\Google\Chrome\User Data\Default\Cache", @"AppData\Local\Google\Chrome\User Data\Profile 2\Code Cache", @"AppData\Local\Microsoft\Edge\User Data\Default\Cache", @"AppData\Roaming\Code\CachedData", @"AppData\Roaming\Slack\Cache",
-            @"AppData\Local\Temp\abc", @"AppData\Local\slack-updater", @"AppData\Local\ms-playwright\chromium-1100", @"AppData\Local\npm-cache\_cacache", @".gradle\caches", @"work\shop\node_modules", @"work\shop\.next", @"AppData\Local\JetBrains\IntelliJIdea2026.2\caches" })
+            @"AppData\Local\Temp\abc", @"AppData\Local\slack-updater", @"AppData\Local\ms-playwright\chromium-1100", @"AppData\Local\npm-cache\_cacache", @".gradle\caches", @"work\shop\node_modules", @"work\shop\.next", @"AppData\Local\JetBrains\IntelliJIdea2026.2\index" })
             Assert.True(r.Refusal(@"C:\Users\me\" + ok) == null, ok);
         foreach (string no in new[] { @"C:\Users\me", @"C:\Users\me\AppData", @"C:\Users\me\AppData\Local", @"C:\Users\me\AppData\Local\Temp", @"C:\Users\me\AppData\Local\Google\Chrome\User Data", @"C:\Users\me\AppData\Local\Google\Chrome\User Data\Default", @"C:\Users\me\AppData\Local\Google\Chrome\User Data\Default\Login Data",
             @"C:\Users\me\AppData\Local\ms-playwright\mcp-chrome-1a2b3c4", @"C:\Users\me\AppData\Local\ms-playwright\mcp-chrome-1234567", @"C:\Users\me\AppData\Local\ms-playwright",
             @"C:\Users\me\AppData\Roaming\Slack", @"C:\Users\me\AppData\Roaming\Slack\storage", @"C:\Users\me\AppData\Local\Something", @"C:\Users\me\AppData\Roaming\npm\node_modules", @"C:\Users\me\.vscode\extensions\x\node_modules", @"C:\Users\me\node_modules",
-            @"C:\Users\me\AppData\Local\JetBrains\IntelliJIdea2026.2\LocalHistory", @"C:\Users\me\Documents\thesis.docx", @"C:\Windows\Temp\x", @"C:\Users\you\AppData\Local\Temp\x", @"C:\Program Files\x\node_modules" })
+            @"C:\Users\me\AppData\Local\JetBrains\IntelliJIdea2026.2\LocalHistory", @"C:\Users\me\AppData\Local\JetBrains\IntelliJIdea2026.2\caches", @"C:\Users\me\AppData\Local\JetBrains\IntelliJIdea2026.2", @"C:\Users\me\AppData\Local\Google\AndroidStudio2026.1\caches", @"C:\Users\me\Documents\thesis.docx", @"C:\Windows\Temp\x", @"C:\Users\you\AppData\Local\Temp\x", @"C:\Program Files\x\node_modules" })
             Assert.True(r.Refusal(no) != null, no);
     }
     [Fact] public void TricksInAPathAreRefused()
@@ -130,6 +136,11 @@ public class RulesTests
         foreach (string no in new[] { @"C:\Users\me\Downloads", @"C:\Users\me\x.zip", @"C:\Users\me\AppData\Local\x", @"C:\Users\me\Documents\code\.git", @"C:\Windows\explorer.exe" }) Assert.NotNull(r.BinRefusal(no));
         var moved = new DeleteRules(@"C:\Users\me", new(StringComparer.OrdinalIgnoreCase) { [@"C:\Users\me\OneDrive\Desktop"] = new Words("Desktop") });
         Assert.Null(moved.BinRefusal(@"C:\Users\me\OneDrive\Desktop\a.zip")); Assert.NotNull(moved.BinRefusal(@"C:\Users\me\OneDrive\Desktop")); Assert.NotNull(moved.BinRefusal(@"C:\Users\me\OneDrive\a.zip"));
+    }
+    [Fact] public void WhatLiesInOneDriveIsKnown()
+    {
+        foreach (string p in new[] { @"\OneDrive\Desktop\a.zip", @"\OneDrive - Example\Documents\b" }) Assert.True(DiskItem.Cloud(Paths.Home + p), p);
+        foreach (string p in new[] { @"\Downloads\a.zip", @"\Documents\OneDrive\b", "" }) Assert.False(DiskItem.Cloud(Paths.Home + p), p);
     }
     [Fact] public void ALinkAnywhereOnTheWayIsRefused()
     {
@@ -179,6 +190,19 @@ public class CatalogTests
         using var p = Waiting(h[@"work\shop\src"]);
         try { Assert.Equal(new[] { h[@"work\blog\node_modules"] }, h.Items().Single(i => i.Id == "idle-modules").Paths); } finally { p.Kill(); p.WaitForExit(); }
         Until(() => h.Items().Single(i => i.Id == "idle-modules").Paths.Count == 2, 5, "the project is free again");
+    }
+    /// <summary>A file edited in place changes no folder above it</summary>
+    [Fact] public void AProjectEditedDeepInsideIsNotIdle()
+    {
+        using var h = new FakeHome(); h.Project(@"work\idle", 90, 60_000_000); h.Project(@"work\alive", 90, 60_000_000); h.Put(@"work\alive\src\a\b\page.js", 10); h.Age(@"work\alive", 90);
+        File.WriteAllText(h[@"work\alive\src\a\b\page.js"], "new"); foreach (string d in new[] { @"work\alive\src\a\b", @"work\alive\src\a", @"work\alive\src", @"work\alive" }) Directory.SetLastWriteTimeUtc(h[d], DateTime.UtcNow.AddDays(-90));
+        Assert.Equal(new[] { h[@"work\idle\node_modules"] }, h.Items().Single(i => i.Id == "idle-modules").Paths);
+        Assert.False(h.Cleaner().Clean(new[] { new DiskItem { Id = "idle-modules", Act = Act.Remove, Paths = { h[@"work\alive\node_modules"] } } }).Results[0].Ok); Assert.True(Directory.Exists(h[@"work\alive\node_modules"]));
+    }
+    [Fact] public void ACacheOfAnUnknownProgramIsNotTicked()
+    {
+        using var h = new FakeHome(); h.Put(@"AppData\Roaming\Chat\Cache\f", 60_000_000); h.Put(@"AppData\Roaming\Chat\Local State", 10); h.Put(@"AppData\Roaming\Tool\Cache\f", 60_000_000);
+        var by = h.Items().ToDictionary(i => i.Id); Assert.True(by["app:Chat"].Ticked); Assert.False(by["app:Tool"].Ticked);
     }
     [Fact] public void APieceCanBeLeftOut()
     {
@@ -249,7 +273,62 @@ public class CleanerTests
         Assert.True(s.Results[0].Ok, s.Results[0].Message.En); Assert.False(File.Exists(file)); var after = Native.RecycleBin(root);
         Assert.Equal(before.Count + 1, after.Count); Assert.InRange(after.Bytes - before.Bytes, 2_000_000, 2_100_000);
     }
+    /// <summary>A bin that is switched off, or too small, would mean deleted for good. Then a file stays where it is, and WinCrew says so.</summary>
+    [Fact] public void WhatTheRecycleBinCannotTakeStays()
+    {
+        string root = Path.GetPathRoot(Paths.Home), downloads = Native.KnownFolder("374DE290-123F-4565-9164-39C4925E467B") ?? Paths.Home + @"\Downloads", file = downloads + @"\wincrew-test.bin", folder = downloads + @"\wincrew-test";
+        var name = new System.Text.StringBuilder(80); Assert.True(GetVolumeNameForVolumeMountPoint(root, name, 80)); string id = name.ToString(); id = id.Substring(id.IndexOf('{')).TrimEnd('\\');
+        using var bin = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume\" + id); object? limit = bin.GetValue("MaxCapacity"), off = bin.GetValue("NukeOnDelete");
+        void Put(string key, object? value) { if (value == null) bin.DeleteValue(key, false); else bin.SetValue(key, value, Microsoft.Win32.RegistryValueKind.DWord); }
+        CleanResult Move(params string[] paths) => new Cleaner(running: () => new()).Clean(new[] { new DiskItem { Id = "f", Tier = Tier.Review, Act = Act.Recycle, Paths = paths.ToList() } }).Results[0];
+        try
+        {
+            Directory.CreateDirectory(folder); foreach (string f in new[] { file, folder + @"\1", folder + @"\2" }) File.WriteAllBytes(f, new byte[30 << 20]);
+            foreach (var (most, none) in new[] { ((object?)null, 1), (20, 0) })
+            {
+                Put("MaxCapacity", most); Put("NukeOnDelete", none); var before = Native.RecycleBin(root);
+                foreach (string p in new[] { file, folder }) { var r = Move(p); Assert.False(r.Ok); Assert.Equal(Native.NoBin, r.Message); }
+                Assert.True(File.Exists(file) && File.Exists(folder + @"\1") && File.Exists(folder + @"\2")); Assert.Equal(before, Native.RecycleBin(root));
+            }
+            // Room for one of the two: the second one stays, and the first one is not pushed out
+            var was = Native.RecycleBin(root); int full = (int)(was.Bytes >> 20); Put("MaxCapacity", full + 75); Put("NukeOnDelete", 0);
+            Assert.True(Move(file).Ok); var second = Move(folder); Assert.False(second.Ok); Assert.Equal(Native.NoRoom, second.Message); Assert.True(File.Exists(folder + @"\1")); Assert.Equal(was.Count + 1, Native.RecycleBin(root).Count);
+            File.WriteAllBytes(file, new byte[30 << 20]); Put("MaxCapacity", full + 500); was = Native.RecycleBin(root); var ok = Move(file, folder); Assert.True(ok.Ok, ok.Message.En); Assert.Equal("Moved to the Recycle Bin", ok.Message.En); Assert.False(File.Exists(file) || Directory.Exists(folder)); Assert.Equal(was.Count + 2, Native.RecycleBin(root).Count);
+        }
+        finally { Put("MaxCapacity", limit); Put("NukeOnDelete", off); File.Delete(file); if (Directory.Exists(folder)) Directory.Delete(folder, true); }
+    }
+    [System.Runtime.InteropServices.DllImport("kernel32", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern bool GetVolumeNameForVolumeMountPoint(string at, System.Text.StringBuilder name, int size);
     [Fact] public void DockerSizes() { Assert.Equal(1_240_000_000, Docker.Parse("1.24GB (30%)")); Assert.Equal(512_000, Docker.Parse("512kB")); Assert.Equal(0, Docker.Parse("?")); }
+}
+
+/// <summary>What a person chose holds after the next look at the disk, and after a restart</summary>
+public class ChoiceTests
+{
+    static DiskReport List(params DiskItem[] items) => new() { Items = items.ToList() };
+    static DiskItem Row(string id, bool ticked = true, Act act = Act.Remove, Tier tier = Tier.Safe) => new() { Id = id, Ticked = ticked, Act = act, Tier = tier, Bytes = 50_000_000 };
+    static readonly string[] none = { };
+
+    [Fact] public void APinHoldsOnAResultThatIsOlder()
+    {
+        var r = List(Row("temp"), Row("npm", tier: Tier.Keep), Row("docker", false, Act.None, Tier.Keep), Row("film", false, Act.Recycle, Tier.Review)); r.Pin(new[] { "temp" });
+        Assert.Equal(new[] { Tier.Keep, Tier.Safe, Tier.Keep, Tier.Review }, r.Items.Select(i => i.Tier)); Assert.Equal(new[] { "npm" }, r.Ticks(null, none, none));
+    }
+    [Fact] public void WhatWasUntickedStaysUnticked()
+    {
+        var r = List(Row("temp"), Row("chrome"), Row("trash", false, Act.EmptyBin));
+        Assert.Equal(new[] { "chrome" }, r.Ticks(null, none, new[] { "temp" }));  // after a restart
+        Assert.Equal(new[] { "temp" }, r.Ticks(List(Row("temp"), Row("chrome")), new[] { "temp" }, none));  // after another look at the disk
+    }
+    [Fact] public void ABinThatGotSomethingNewIsNotTicked()
+    {
+        var emptied = List(Row("chrome")); var again = List(Row("chrome"), Row("trash", false, Act.EmptyBin)); var ticked = new[] { "chrome", "trash", "temp" };
+        Assert.Equal(new[] { "chrome" }, emptied.TicksAfter(ticked, false)); Assert.Equal(new[] { "chrome" }, again.TicksAfter(ticked, true)); Assert.Contains("trash", again.TicksAfter(ticked, false));
+    }
+    [Fact] public void DockerOnAnotherComputerIsLeftAlone()
+    {
+        Assert.True(Docker.Here("", "default") && Docker.Here("npipe:////./pipe/docker_engine", "default") && Docker.Here("", "desktop-linux"));
+        Assert.False(Docker.Here("tcp://10.0.0.5:2375", "default") || Docker.Here("ssh://me@server", "desktop-linux") || Docker.Here("", "server") || Docker.Here("", ""));
+    }
 }
 
 /// <summary>After deleting only what was deleted is looked at again</summary>

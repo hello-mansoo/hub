@@ -38,7 +38,7 @@ struct BatteryPage: View {
         }
         .confirmationDialog(t("\(closing?.name ?? "")을(를) 닫을까요?", "Close \(closing?.name ?? "")?"), isPresented: Binding(get: { closing != nil }, set: { if !$0 { closing = nil } }), presenting: closing) { u in
             Button(t("닫기", "Close")) { model.close(u) }
-        } message: { _ in Text(t("저장하지 않은 것이 있으면 앱이 먼저 물어봅니다.", "The app asks first if something is not saved.")) }
+        } message: { _ in Text(t("창이 열린 앱은 저장하지 않은 것이 있으면 먼저 물어봅니다. 창이 없는 프로그램은 바로 꺼집니다.", "An app with a window asks first if something is not saved. A program without one ends at once.")) }
     }
     private func value(_ u: ProgramUse) -> Double { order == .now ? (u.now ?? 0) : u.perDay }
     private var line: String {

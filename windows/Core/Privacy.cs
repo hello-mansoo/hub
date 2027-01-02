@@ -7,7 +7,7 @@ namespace Crew;
 /// They end up in "not measured" as one number.
 ///
 /// Three layers, each enough by itself:
-/// 1. WinCrew runs as the person, never as administrator: Windows keeps the system and other accounts shut.
+/// 1. WinCrew runs as the person and never asks for an administrator to read: Windows keeps the system and other accounts shut.
 /// 2. This list. To shut one more place, add a line.
 /// 3. WinCrew reads names, sizes and dates of files. No code in it opens a file it measures.</summary>
 public static class Privacy

@@ -17,7 +17,7 @@ for pair in "$A|$AP|com.wizvera.delfino" "$D|$DP|com.softforum.anysign"; do
 X
 done
 sudo launchctl bootstrap system "$DP"; launchctl bootstrap "$ME" "$AP"; sleep 2
-up() { pgrep -qf "^$1"; }
+up() { pgrep -u "0,$(id -u)" -qf "^$1"; }
 want() { # text, expected, program
   local now=off; up "$3" && now=on
   if [ "$now" = "$2" ]; then echo "✔ $1: $now"; else echo "✘ $1: $now, expected $2"; bad=1; fi
@@ -32,5 +32,10 @@ both "after launchctl load" off
 go visit 1; both "on for a minute" on
 sleep 65; both "the minute is over" off
 go on; both "on for good" on
+# The same program of somebody else who is signed in at the same time
+sudo perl -MPOSIX -e 'setuid(777); exec @ARGV' "$A" & sleep 1
+go off; both "turned off while somebody else has it open" off
+if pgrep -u 777 -qf "^$A"; then echo "✔ and theirs: on"; else echo "✘ and theirs: off, expected on"; bad=1; fi
+sudo pkill -u 777; go on
 "$CREW" --battery | grep -E "Delfino|AnySign"
 exit $bad
