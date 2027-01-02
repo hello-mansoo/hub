@@ -81,7 +81,11 @@ public static unsafe class Programs
 
     static readonly int session = Process.GetCurrentProcess().SessionId;
     /// <summary>Of this person, or a service. Somebody else may be signed in as well, with the same program and unsaved work in it.</summary>
-    public static bool Ours(Proc p) => p.Session == session || p.Session == 0;
+    public static bool Ours(Proc p) => p.Session == session || p.Session == 0 && Ours(Native.OwnerOf(p.Pid));
+    /// <summary>Services have session 0 for themselves, but what Task Scheduler runs for a person without a window lies there too. So the account decides.</summary>
+    /// <param name="owner">null when Windows does not say: then it cannot be ended from here either</param>
+    public static bool Ours(string? owner) => owner == null || owner == me || !(owner.StartsWith("S-1-5-21-") || owner.StartsWith("S-1-12-1-"));
+    static readonly string? me = System.Security.Principal.WindowsIdentity.GetCurrent().User?.Value;
 
     /// <summary>File names of everything that runs, such as chrome.exe</summary>
     public static HashSet<string> RunningFiles() => new(Read().Select(p => Paths.Name(p.Path)), StringComparer.OrdinalIgnoreCase);
@@ -161,7 +165,7 @@ public static unsafe class Programs
     public static Words? Close(ProgramUse u)
     {
         if (Known.Guarded(u)) return new Words("윈도우가 쓰는 프로그램이라 그대로 둡니다", "Windows needs this program");
-        List<Proc> Mine() => Read().Where(p => Ours(p) && u.Files.Contains(p.Path) && p.Pid != Native.GetCurrentProcessId()).ToList();
+        List<Proc> Mine() => Read().Where(p => u.Files.Contains(p.Path) && Ours(p) && p.Pid != Native.GetCurrentProcessId()).ToList();
         bool Windows() { var open = Native.OpenWindows(); return Mine().Any(p => open.ContainsKey(p.Pid)); }
         var windows = Native.OpenWindows();
         foreach (var p in Mine()) if (windows.TryGetValue(p.Pid, out var list)) foreach (var w in list) Native.PostMessage(w, 0x10, IntPtr.Zero, IntPtr.Zero);  // WM_CLOSE

@@ -323,7 +323,7 @@ public sealed class Model
         Tick(); IconChanged?.Invoke(); LookForNew();
         if (!Prefs.Watch || Prefs.TurnedOff.Count == 0) return;
         var off = Prefs.TurnedOff.ToList(); var visiting = Visits.Where(v => v.Value > DateTime.UtcNow).Select(v => v.Key).ToList();
-        var back = await Task.Run(() => Crew.Programs.Read().Where(Crew.Programs.Ours).Select(p => p.Path).Where(p => off.Contains(p, StringComparer.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).Select(p => (Path: p, About: Crew.Programs.Describe(p))).Where(x => !visiting.Contains(Crew.Programs.Key(x.Path, x.About))).ToList());
+        var back = await Task.Run(() => Crew.Programs.Read().Where(p => off.Contains(p.Path, StringComparer.OrdinalIgnoreCase) && Crew.Programs.Ours(p)).Select(p => p.Path).Distinct(StringComparer.OrdinalIgnoreCase).Select(p => (Path: p, About: Crew.Programs.Describe(p))).Where(x => !visiting.Contains(Crew.Programs.Key(x.Path, x.About))).ToList());
         if (back.Count == 0) return;
         Tell(T("꺼 둔 프로그램이 다시 켜졌습니다", "A program you turned off is running again"), string.Join(", ", back.Select(x => x.About.Name).Distinct()));
     }

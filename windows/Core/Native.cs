@@ -162,6 +162,15 @@ public static unsafe class Native
     [DllImport("kernel32")] public static extern bool CloseHandle(IntPtr h);
     [DllImport("kernel32")] public static extern uint GetCurrentProcessId();
     public const uint Terminate = 1;
+    [DllImport("advapi32", SetLastError = true)] static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
+    /// <summary>The account a program runs as, as S-1-…; null when Windows does not say</summary>
+    public static string? OwnerOf(int pid)
+    {
+        IntPtr p = OpenProcess(0x1000, false, pid), token = IntPtr.Zero; if (p == IntPtr.Zero) return null;  // QUERY_LIMITED_INFORMATION
+        try { if (!OpenProcessToken(p, 8, out token)) return null; using var who = new System.Security.Principal.WindowsIdentity(token); return who.User?.Value; }  // TOKEN_QUERY
+        catch (Exception x) when (x is ArgumentException or UnauthorizedAccessException or System.Security.SecurityException) { return null; }
+        finally { if (token != IntPtr.Zero) CloseHandle(token); CloseHandle(p); }
+    }
 
     /// <summary>The program file of any process, also of services, without being administrator (undocumented: SystemProcessIdInformation)</summary>
     public static string ImageOf(IntPtr id)

@@ -127,7 +127,11 @@ public class ProgramTests
     [Fact] public void ProgramsOfOtherPeopleAreNotOurs()
     {
         int mine = Process.GetCurrentProcess().SessionId; var all = Programs.Read(); Assert.Equal(mine, all.Single(p => p.Pid == Process.GetCurrentProcess().Id).Session); Assert.Contains(all, p => p.Session == 0);
-        Assert.True(Programs.Ours(new Programs.Proc { Session = mine }) && Programs.Ours(new Programs.Proc { Session = 0 })); Assert.False(Programs.Ours(new Programs.Proc { Session = mine + 1 }));
+        Assert.True(Programs.Ours(new Programs.Proc { Session = mine })); Assert.False(Programs.Ours(new Programs.Proc { Session = mine + 1 }));
+        // In session 0, beside the services, the account decides. The first one is this person, as Windows gives it for a program that runs.
+        string me = System.Security.Principal.WindowsIdentity.GetCurrent().User.Value; Assert.Equal(me, Native.OwnerOf(Process.GetCurrentProcess().Id));
+        Assert.True(Programs.Ours(me) && Programs.Ours("S-1-5-18") && Programs.Ours("S-1-5-80-1-2-3") && Programs.Ours((string?)null)); Assert.False(Programs.Ours(me + "1") || Programs.Ours("S-1-12-1-2-3-4"));
+        Assert.Contains(all, p => p.Session == 0 && Programs.Ours(p));
     }
     /// <summary>A window on another desktop is out of sight, yet a person may have unsaved work in it</summary>
     [Fact] public void AProgramOnAnotherDesktopIsAskedToo()
