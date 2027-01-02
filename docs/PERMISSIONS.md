@@ -77,3 +77,4 @@ Nothing is sent by itself. **Report** opens a mail to contact@teddy-kim.com in y
 - The last report (`report.json`) contains names of large files, in a folder only your account can read.
 - WinCrew lies in a folder that you may write to, as every app without an administrator does. A program that already runs as you could put another file there before you allow *Do you want to allow…*.
 - Turning a program off does not remove it. An updater of its own may start it again: *Tell me when one comes back* looks every ten minutes.
+
