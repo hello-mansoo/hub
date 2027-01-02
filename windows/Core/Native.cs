@@ -77,7 +77,8 @@ public static unsafe class Native
     public static Words? Recycle(string path)
     {
         // Too large for the bin: nothing to ask about. Where its size is not written down, Windows asks.
-        if (BinHolds(path) is { } most && Gone.Size(path) > most) return NoBin;
+        // A bin that overflows loses what was thrown away first, now and then at once: seen with three files that went there together.
+        if (BinHolds(path) is { } most && Gone.Size(path) is var size && size + RecycleBin(System.IO.Path.GetPathRoot(path)).Bytes > most) return size > most ? NoBin : NoRoom;
         // The shell wants a thread of this kind
         Words? said = null;
         var t = new System.Threading.Thread(() => { try { said = ToBin(path); } catch (Exception x) { Problems.Note("bin", x.Message); said = NotMoved; } }); t.SetApartmentState(System.Threading.ApartmentState.STA); t.Start(); t.Join();
@@ -107,6 +108,8 @@ public static unsafe class Native
 
     /// <summary>Windows asked whether to delete it for good, and the person said yes. It did not stay.</summary>
     public static readonly Words ForGood = new("답하신 대로 완전히 지웠습니다", "Deleted for good, as you answered");
+
+    public static readonly Words NoRoom = new("휴지통에 자리가 모자라 그대로 두었습니다. 더 넣으면 먼저 버린 것이 사라집니다. 휴지통을 비우고 다시 하세요", "Left where it is: the Recycle Bin is nearly full, and what you threw away first would be gone. Empty it, then try again");
 
     /// <summary>Says no as soon as Windows is about to delete something for good</summary>
     sealed class Recycling : IFileOperationProgressSink

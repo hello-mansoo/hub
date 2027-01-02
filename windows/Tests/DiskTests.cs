@@ -290,7 +290,10 @@ public class CleanerTests
                 foreach (string p in new[] { file, folder }) { var r = Move(p); Assert.False(r.Ok); Assert.Equal(Native.NoBin, r.Message); }
                 Assert.True(File.Exists(file) && File.Exists(folder + @"\1") && File.Exists(folder + @"\2")); Assert.Equal(before, Native.RecycleBin(root));
             }
-            Put("MaxCapacity", 500); Put("NukeOnDelete", 0); var was = Native.RecycleBin(root); var ok = Move(file, folder); Assert.True(ok.Ok, ok.Message.En); Assert.Equal("Moved to the Recycle Bin", ok.Message.En); Assert.False(File.Exists(file) || Directory.Exists(folder)); Assert.Equal(was.Count + 2, Native.RecycleBin(root).Count);
+            // Room for one of the two: the second one stays, and the first one is not pushed out
+            var was = Native.RecycleBin(root); int full = (int)(was.Bytes >> 20); Put("MaxCapacity", full + 75); Put("NukeOnDelete", 0);
+            Assert.True(Move(file).Ok); var second = Move(folder); Assert.False(second.Ok); Assert.Equal(Native.NoRoom, second.Message); Assert.True(File.Exists(folder + @"\1")); Assert.Equal(was.Count + 1, Native.RecycleBin(root).Count);
+            File.WriteAllBytes(file, new byte[30 << 20]); Put("MaxCapacity", full + 500); was = Native.RecycleBin(root); var ok = Move(file, folder); Assert.True(ok.Ok, ok.Message.En); Assert.Equal("Moved to the Recycle Bin", ok.Message.En); Assert.False(File.Exists(file) || Directory.Exists(folder)); Assert.Equal(was.Count + 2, Native.RecycleBin(root).Count);
         }
         finally { Put("MaxCapacity", limit); Put("NukeOnDelete", off); File.Delete(file); if (Directory.Exists(folder)) Directory.Delete(folder, true); }
     }
