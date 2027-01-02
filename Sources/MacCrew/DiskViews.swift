@@ -179,7 +179,7 @@ struct CleanBar: View {
                     Text(note).font(UI.caption).foregroundStyle(UI.muted).lineLimit(wide ? 2 : 4)
                     if let warning { Text(warning).font(UI.captionBold).foregroundStyle(UI.red) }
                 }.fixedSize(horizontal: false, vertical: true)
-            }.frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+            }.frame(maxWidth: .infinity, minHeight: 36, alignment: .leading).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) { buttons() }
         }.padding(12).background(ground, in: RoundedRectangle(cornerRadius: 12))
     }
