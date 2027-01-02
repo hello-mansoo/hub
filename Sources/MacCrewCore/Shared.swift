@@ -2,7 +2,7 @@
 import CrewKit
 
 public enum Shared {
-    public static let version = "1.0.0"
+    public static let version = "1.0.1"
     public static let page = "https://github.com/hello-mansoo/maccrew"
     public static let contact = "contact@teddy-kim.com"
     /// Which app this is, for crewkit
@@ -13,8 +13,8 @@ public enum Shared {
                   paths: ["Library/Caches/Google/Chrome", "Library/Caches/Google/Chrome-headless"], close: ["com.google.Chrome"], pinned: false),
         CacheRule(id: "edge", title: Words("Microsoft Edge 캐시", "Microsoft Edge cache"), why: Words("웹 페이지를 빨리 열려고 쌓아 둔 사본", "Copies of pages, kept to open them faster"), after: Words("로그인과 방문 기록은 그대로입니다. 처음 한 번만 조금 느립니다", "Sign-ins and history stay. Pages open a little slower once"),
                   paths: ["Library/Caches/Microsoft Edge"], close: ["com.microsoft.edgemac"], pinned: false),
-        CacheRule(id: "editors", title: Words("JetBrains·Android Studio 캐시", "JetBrains and Android Studio caches"), why: Words("프로젝트 색인. 코드 수정 이력(LocalHistory)은 남깁니다", "Project indexes. Your edit history (LocalHistory) stays"), after: Words("다음에 열 때 색인을 다시 만듭니다", "Indexed again the next time you open a project"),
-                  paths: ["Library/Caches/JetBrains/*/*", "Library/Caches/Google/AndroidStudio*/*"], close: ["com.jetbrains.intellij", "com.jetbrains.intellij.ce", "com.jetbrains.datagrip", "com.jetbrains.WebStorm", "com.jetbrains.pycharm", "com.google.android.studio"], pinned: false),
+        CacheRule(id: "editors", title: Words("JetBrains·Android Studio 캐시", "JetBrains and Android Studio caches"), why: Words("프로젝트 색인. 코드 수정 이력과, 그 이력이 기대는 caches 폴더는 남깁니다", "Project indexes. Your edit history stays, and so does the caches folder it depends on"), after: Words("다음에 열 때 색인을 다시 만듭니다", "Indexed again the next time you open a project"),
+                  paths: ["Library/Caches/JetBrains/*/index", "Library/Caches/Google/AndroidStudio*/index"], close: ["com.jetbrains.intellij", "com.jetbrains.intellij.ce", "com.jetbrains.datagrip", "com.jetbrains.WebStorm", "com.jetbrains.pycharm", "com.google.android.studio"], pinned: false),
         CacheRule(id: "gradle", title: Words("Gradle 캐시", "Gradle cache"), why: Words("안드로이드·자바 빌드가 내려받은 파일", "Files an Android or Java build downloaded"), after: Words("필요할 때 다시 받습니다", "Downloaded again when needed"),
                   paths: [".gradle/caches", ".gradle/wrapper", ".gradle/daemon"], close: [], pinned: false),
         CacheRule(id: "xcode", title: Words("Xcode 빌드 결과", "Xcode build output"), why: Words("앱을 빌드하고 남은 중간 파일", "Left over from building apps"), after: Words("다음 빌드 때 다시 만듭니다", "Made again by the next build"),

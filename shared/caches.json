@@ -29,11 +29,11 @@
     },
     {
       "id": "editors", "title": ["JetBrains·Android Studio 캐시", "JetBrains and Android Studio caches"],
-      "why": ["프로젝트 색인. 코드 수정 이력(LocalHistory)은 남깁니다", "Project indexes. Your edit history (LocalHistory) stays"],
+      "why": ["프로젝트 색인. 코드 수정 이력과, 그 이력이 기대는 caches 폴더는 남깁니다", "Project indexes. Your edit history stays, and so does the caches folder it depends on"],
       "after": ["다음에 열 때 색인을 다시 만듭니다", "Indexed again the next time you open a project"],
-      "mac": ["Library/Caches/JetBrains/*/*", "Library/Caches/Google/AndroidStudio*/*"],
+      "mac": ["Library/Caches/JetBrains/*/index", "Library/Caches/Google/AndroidStudio*/index"],
       "macClose": ["com.jetbrains.intellij", "com.jetbrains.intellij.ce", "com.jetbrains.datagrip", "com.jetbrains.WebStorm", "com.jetbrains.pycharm", "com.google.android.studio"],
-      "windows": ["AppData/Local/JetBrains/*/caches", "AppData/Local/JetBrains/*/index", "AppData/Local/JetBrains/*/log", "AppData/Local/Google/AndroidStudio*/caches", "AppData/Local/Google/AndroidStudio*/index"],
+      "windows": ["AppData/Local/JetBrains/*/index", "AppData/Local/JetBrains/*/log", "AppData/Local/Google/AndroidStudio*/index"],
       "windowsClose": ["idea64.exe", "webstorm64.exe", "pycharm64.exe", "datagrip64.exe", "rider64.exe", "clion64.exe", "goland64.exe", "phpstorm64.exe", "studio64.exe"]
     },
     {

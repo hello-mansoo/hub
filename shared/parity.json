@@ -21,8 +21,8 @@
   ],
   "own": ["Sources/MacCrew/CommandLine.swift", "Sources/MacCrew/Demo.swift", "Sources/MacCrew/Film.swift", "windows/App/CommandLine.cs", "windows/App/Demo.cs", "windows/App/Film.cs", "windows/App/Trial.cs", "windows/Core/Native.cs"],
   "words": {
-    "ko": [["맥은", "PC는"], ["맥이", "PC가"], ["맥을", "PC를"], ["맥에", "PC에"], ["MacCrew", "WinCrew"], ["Finder", "탐색기"], ["메뉴 막대", "작업 표시줄"], ["macOS", "윈도우"], ["바탕화면", "바탕 화면"]],
-    "en": [["MacCrew", "WinCrew"], ["Mac", "PC"], ["Finder", "File Explorer"], ["to Trash", "to the Recycle Bin"], ["Trash", "Recycle Bin"], ["menu bar", "taskbar"], ["Menu bar", "Taskbar"], ["macOS", "Windows"], ["Movies", "Videos"], ["Login jobs", "Scheduled jobs"], ["login jobs", "scheduled jobs"]]
+    "ko": [["맥은", "PC는"], ["맥이", "PC가"], ["맥을", "PC를"], ["맥에", "PC에"], ["MacCrew", "WinCrew"], ["Finder", "탐색기"], ["메뉴 막대", "작업 표시줄"], ["macOS", "윈도우"], ["iCloud Drive", "OneDrive"], ["바탕화면", "바탕 화면"]],
+    "en": [["MacCrew", "WinCrew"], ["Mac", "PC"], ["Finder", "File Explorer"], ["to Trash", "to the Recycle Bin"], ["Trash", "Recycle Bin"], ["menu bar", "taskbar"], ["Menu bar", "Taskbar"], ["macOS", "Windows"], ["iCloud Drive", "OneDrive"], ["Movies", "Videos"], ["Login jobs", "Scheduled jobs"], ["login jobs", "scheduled jobs"]]
   },
   "macOnly": [
     " · macOS 27에서 막힘 (격리 표시)",

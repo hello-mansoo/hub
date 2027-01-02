@@ -144,7 +144,7 @@ struct CleanBar: View {
         } else if let o = model.outcome {
             let bad = o.results.filter { !$0.ok }, trashed = o.results.contains { $0.ok && $0.message.en.hasPrefix("Moved") }
             bar(bad.isEmpty ? "checkmark.circle.fill" : "exclamationmark.circle.fill",
-                trashed ? t("휴지통으로 옮겼습니다", "Moved to the Trash") : o.gained < 1_000_000 ? t("지웠습니다", "Deleted") : t("빈 공간이 \(sizeText(o.gained)) 늘었습니다", "\(sizeText(o.gained)) more free space"),
+                bad.count == o.results.count ? t("지우지 않았습니다", "Nothing was deleted") : trashed ? t("휴지통으로 옮겼습니다", "Moved to the Trash") : o.gained < 1_000_000 ? t("지웠습니다", "Deleted") : t("빈 공간이 \(sizeText(o.gained)) 늘었습니다", "\(sizeText(o.gained)) more free space"),
                 bad.isEmpty ? (trashed ? t("휴지통을 비우면 공간이 늘어납니다", "Empty the Trash to get the space") : t("지금 \(sizeText(model.free)) 비어 있습니다", "\(sizeText(model.free)) is free now")) : bad.map { "\($0.title.text): \($0.message.text)" }.joined(separator: "\n"),
                 tone: bad.isEmpty ? UI.green : UI.orange, ground: bad.isEmpty ? UI.tintGreen : UI.tintOrange) {
                 if trashed { Button(t("휴지통 열기", "Open the Trash")) { model.openTrash() }.buttonStyle(QuietButton(tall: true)) } else { LargeFilesButton(open: open) }
@@ -153,7 +153,7 @@ struct CleanBar: View {
         } else if model.confirming && !items.isEmpty {
             bar(nil, forGood ? t("\(bytes)를 지울까요?", "Delete \(bytes)?") : t("\(bytes)를 휴지통으로 옮길까요?", "Move \(bytes) to the Trash?"),
                 names + ". " + (forGood ? t("필요해지면 앱이 다시 만들거나 내려받습니다", "Apps make or download them again when needed") : t("휴지통에서 되돌릴 수 있습니다", "You can put them back from the Trash")),
-                warning: items.contains { $0.id == "trash" } ? t("휴지통을 비우면 되돌릴 수 없습니다", "Emptying the Trash cannot be undone") : nil, ground: UI.accentSoft) {
+                warning: items.contains { $0.id == "trash" } ? t("휴지통을 비우면 되돌릴 수 없습니다", "Emptying the Trash cannot be undone") : items.contains(where: \.inCloud) ? t("iCloud Drive에 있는 것은 다른 기기에서도 사라집니다", "What is in iCloud Drive leaves your other devices too") : nil, ground: UI.accentSoft) {
                 Button(t("취소", "Cancel")) { model.confirming = false }.buttonStyle(QuietButton(tall: true)).keyboardShortcut(.cancelAction)
                 Button(forGood ? t("지우기", "Delete") : t("휴지통으로", "Move to Trash")) { model.clean(items) }.buttonStyle(PrimaryButton(wide: !wide))
             }

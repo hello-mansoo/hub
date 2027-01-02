@@ -82,6 +82,8 @@ struct BarApp: Identifiable, Equatable {
 
     /// Pieces of an item a person wants to keep, such as one project. Remembered, so that the next look leaves them alone too.
     @Published var leftOut: Set<String> { didSet { store.set(leftOut.sorted(), forKey: "leftOut") } }
+    /// Rows a person unticked although their rule ticks them
+    private var unticked: Set<String> { didSet { store.set(unticked.sorted(), forKey: "unticked") } }
     @Published var swap = Swap(bytes: 0, used: 0)
     /// Rows that show their pieces
     @Published var unfolded: Set<String> = []
@@ -106,6 +108,7 @@ struct BarApp: Identifiable, Equatable {
         if demo { store.removePersistentDomain(forName: "com.mansoo.hub.demo") }
         kept = Set(store.stringArray(forKey: "kept") ?? Array(Catalog.keptAtFirst))
         leftOut = Set(store.stringArray(forKey: "leftOut") ?? [])
+        unticked = Set(store.stringArray(forKey: "unticked") ?? [])
         hours = store.double(forKey: "awakeHours")
         floor = store.object(forKey: "awakeFloor") as? Int ?? 20
         darkOnClose = store.object(forKey: "darkOnClose") as? Bool ?? true
@@ -206,9 +209,9 @@ struct BarApp: Identifiable, Equatable {
     private func take(_ r: DiskReport) {
         var r = r
         for (gone, trash) in deletedMeanwhile { r.settle(gone, free: r.free, trash: trash) }
-        // What a person unticked stays unticked; something new follows its rule
-        let known = Set(report?.items.map(\.id) ?? [])
-        ticked = Set(r.items.filter { known.contains($0.id) ? ticked.contains($0.id) : $0.ticked }.map(\.id))
+        r.pin(kept); ticked = r.ticks(before: report, ticked, unticked: unticked)
+        // A question that stands on the screen was about the list before this one
+        confirming = false
         report = r
         running = Set(AppWatch.running().map(\.id))
         changed()
@@ -218,16 +221,17 @@ struct BarApp: Identifiable, Equatable {
     func toggle(_ item: DiskItem) {
         outcome = nil
         let some = item.pieces.filter { leftOut.contains($0.id) }.map(\.id)
+        unticked.remove(item.id)
         if !ticked.contains(item.id) { ticked.insert(item.id); if some.count == item.pieces.count { leftOut.subtract(some) } }
-        else if some.isEmpty { ticked.remove(item.id) }
+        else if some.isEmpty { ticked.remove(item.id); unticked.insert(item.id) }
         else { leftOut.subtract(some) }
     }
     func toggle(_ p: Piece, of item: DiskItem) {
         outcome = nil
         if isOn(p, of: item) { leftOut.insert(p.id) }
         else if ticked.contains(item.id) { leftOut.remove(p.id) }
-        else { leftOut.formUnion(item.pieces.map(\.id)); leftOut.remove(p.id); ticked.insert(item.id) }
-        if item.without(leftOut) == nil { ticked.remove(item.id) }
+        else { leftOut.formUnion(item.pieces.map(\.id)); leftOut.remove(p.id); ticked.insert(item.id); unticked.remove(item.id) }
+        if item.without(leftOut) == nil { ticked.remove(item.id); unticked.insert(item.id) }
     }
 
     /// The pin: keep it from now on, or let it go again
@@ -254,6 +258,7 @@ struct BarApp: Identifiable, Equatable {
             if let r = summary.results.first(where: { $0.message.en.contains("could not be") }) { failed(Words("디스크 정리", "Clean up"), "\(r.title.text): \(r.message.text)") }
             // Only what was deleted is looked at again. Measuring everything after each delete would be a minute of work for numbers that are known.
             report?.settle(gone, free: summary.freeAfter, trash: trash)
+            if let r = report { ticked = r.ticks(after: ticked, filled: trash != nil) }
             if progress != nil { deletedMeanwhile.append((gone, trash)) }
             changed()
             saveReport()

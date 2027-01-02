@@ -18,6 +18,9 @@ public struct CacheRule {
     /// Folders with the same four caches inside every Electron app
     static let electron: Set<String> = ["Cache", "Code Cache", "GPUCache", "CachedData"]
 
+    /// Made with Electron for certain: Chromium leaves these beside its "Cache". Any other app may call a folder "Cache" too, and then a person decides.
+    static func chromium(_ app: String) -> Bool { ["Local State", "Code Cache", "GPUCache"].contains { FileManager.default.fileExists(atPath: app + "/" + $0) } }
+
     /// Where Sparkle, the updater inside many Mac apps, keeps the new versions it downloaded
     static let sparkle = "org.sparkle-project.Sparkle"
     /// Whole cache folders that hold nothing but updates (Squirrel, electron-updater)

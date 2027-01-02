@@ -35,7 +35,7 @@ public sealed class ProgramUse
 
 public static unsafe class Programs
 {
-    public struct Proc { public int Pid; public long Created; public double Cpu, Age; public string Path; }
+    public struct Proc { public int Pid, Session; public long Created; public double Cpu, Age; public string Path; }
     public struct About { public string Name, Product, Maker; }
 
     static readonly Dictionary<(int, long), string> paths = new();
@@ -66,7 +66,7 @@ public static unsafe class Programs
                                 path = Native.ImageOf(p->Id);
                                 paths[key] = path = path.Length > 0 ? path : p->Name.At == null ? "" : new string(p->Name.At, 0, p->Name.Bytes / 2);
                             }
-                            all.Add(new Proc { Pid = id, Created = p->Created, Cpu = (p->User + p->Kernel) / 1e7, Age = Math.Max(0, (now - p->Created) / 1e7), Path = path });
+                            all.Add(new Proc { Pid = id, Session = (int)p->Session, Created = p->Created, Cpu = (p->User + p->Kernel) / 1e7, Age = Math.Max(0, (now - p->Created) / 1e7), Path = path });
                         }
                         if (*(uint*)e == 0) break;
                     }
@@ -78,6 +78,10 @@ public static unsafe class Programs
         }
         return all;
     }
+
+    static readonly int session = Process.GetCurrentProcess().SessionId;
+    /// <summary>Of this person, or a service. Somebody else may be signed in as well, with the same program and unsaved work in it.</summary>
+    public static bool Ours(Proc p) => p.Session == session || p.Session == 0;
 
     /// <summary>File names of everything that runs, such as chrome.exe</summary>
     public static HashSet<string> RunningFiles() => new(Read().Select(p => Paths.Name(p.Path)), StringComparer.OrdinalIgnoreCase);
@@ -157,7 +161,7 @@ public static unsafe class Programs
     public static Words? Close(ProgramUse u)
     {
         if (Known.Guarded(u)) return new Words("윈도우가 쓰는 프로그램이라 그대로 둡니다", "Windows needs this program");
-        List<Proc> Mine() => Read().Where(p => u.Files.Contains(p.Path) && p.Pid != Native.GetCurrentProcessId()).ToList();
+        List<Proc> Mine() => Read().Where(p => Ours(p) && u.Files.Contains(p.Path) && p.Pid != Native.GetCurrentProcessId()).ToList();
         bool Windows() { var open = Native.OpenWindows(); return Mine().Any(p => open.ContainsKey(p.Pid)); }
         var windows = Native.OpenWindows();
         foreach (var p in Mine()) if (windows.TryGetValue(p.Pid, out var list)) foreach (var w in list) Native.PostMessage(w, 0x10, IntPtr.Zero, IntPtr.Zero);  // WM_CLOSE
@@ -197,6 +201,7 @@ public static class Known
         ["svchost.exe"] = new Words("윈도우의 여러 서비스", "Many services of Windows"), ["explorer.exe"] = new Words("파일 창과 작업 표시줄", "File windows and the taskbar"),
         ["tiworker.exe"] = new Words("윈도우 업데이트 설치", "Installing Windows updates"), ["trustedinstaller.exe"] = new Words("윈도우 업데이트 설치", "Installing Windows updates"), ["mousocoreworker.exe"] = new Words("윈도우 업데이트 확인", "Looking for Windows updates"),
         ["audiodg.exe"] = new Words("소리", "Sound"), ["system"] = new Words("윈도우의 중심과 드라이버", "The core of Windows and its drivers"), ["memcompression"] = new Words("메모리를 아끼는 윈도우", "Windows saving memory"), ["registry"] = new Words("윈도우 설정", "Settings of Windows"),
+        ["officeclicktorun.exe"] = new Words("오피스를 켜고 업데이트하는 서비스. 끄면 워드와 엑셀이 켜지지 않습니다", "Opens and updates Office. Without it Word and Excel do not start"),
         ["wmiprvse.exe"] = new Words("다른 프로그램이 윈도우에 묻는 창구", "Where programs ask Windows questions"), ["compattelrunner.exe"] = new Words("윈도우가 사용 정보를 모으는 작업", "Windows collecting usage data"),
     };
 
@@ -223,7 +228,7 @@ public static class Known
         return guards.Any(g => Paths.Below(path, g));
     }
 
-    /// <summary>Part of Windows, an antivirus, or WinCrew itself: no button to turn it off</summary>
-    public static bool Guarded(string path) => InWindows(path) || Antivirus(path) || Paths.Same(Paths.Name(path), Shared.Name + ".exe");
+    /// <summary>Part of Windows, an antivirus, WinCrew itself, or the service Office does not open without: no button to turn it off</summary>
+    public static bool Guarded(string path) => InWindows(path) || Antivirus(path) || Paths.Same(Paths.Name(path), Shared.Name + ".exe") || Paths.Same(Paths.Name(path), "OfficeClickToRun.exe");
     public static bool Guarded(ProgramUse u) => u.Files.Count == 0 || u.Files.Any(Guarded);
 }

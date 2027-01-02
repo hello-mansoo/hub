@@ -53,11 +53,13 @@ public struct DeleteRules {
     private func allowed(_ path: String) -> Bool {
         func below(_ root: String, atLeast: Int = 1) -> [Substring]? { self.below(path, root, atLeast: atLeast) }
         let name = (path as NSString).lastPathComponent
-        // The hand edits an editor remembers cannot be made again
+        let named = path.hasPrefix(home + "/") && CacheRule.all.contains { $0.paths.contains { CacheRule.matches($0, String(path.dropFirst(home.count + 1))) } }
+        // The hand edits an editor remembers cannot be made again. JetBrains keeps them in LocalHistory, and throws that away by itself once "caches" beside it is gone.
         if path.contains("/LocalHistory") { return false }
+        if let rest = below(home + "/Library/Caches"), rest[0] == "JetBrains" || rest == ["Google"] || rest[0] == "Google" && rest[1].hasPrefix("AndroidStudio") { return named }
         if let rest = below(home + "/Library/Caches") { return rest[0] != "ms-playwright" || rest.count == 2 && CacheRule.testBrowser(String(rest[1])) }
         if let rest = below(home + "/Library/Application Support"), rest.count == 2, CacheRule.electron.contains(String(rest[1])) { return true }
-        if path.hasPrefix(home + "/"), CacheRule.all.contains(where: { $0.paths.contains { CacheRule.matches($0, String(path.dropFirst(home.count + 1))) } }) { return true }
+        if named { return true }
         if below(home + "/.Trash") != nil { return true }
         if TreeWalker.generatedNames.contains(name) {
             if below(scratch, atLeast: 3) != nil { return true }

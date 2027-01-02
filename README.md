@@ -46,7 +46,7 @@ Windows 10 (version 1903 or newer) or Windows 11. No administrator, nothing else
 
 ### Why do both ask once?
 
-Because nobody has paid Apple or Microsoft to vouch for this app. It says nothing about what is in it: the [code is here](.), and the Windows file is built and tried by GitHub, not on somebody's own PC. If *Smart App Control* is on in Windows 11, it blocks every app like this one and offers no way around it; WinCrew cannot run there.
+Because the app carries no signature yet that says who made it. Apple asks for a yearly fee for one; on Windows you apply for one or buy a certificate. It says nothing about what is in the app: the [code is here](.), and the Windows file is built and tried by GitHub, not on somebody's own PC. If *Smart App Control* is on in Windows 11, it blocks every app like this one and offers no way around it; WinCrew cannot run there.
 
 ### Later
 

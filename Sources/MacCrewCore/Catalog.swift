@@ -82,7 +82,7 @@ public enum Catalog {
         for app in apps {
             let name = (app as NSString).lastPathComponent
             add("app:" + name, Words("\(name) 앱 캐시", "\(name) app cache"), Words("앱이 화면을 빨리 띄우려고 쌓아 둔 사본", "Copies the app keeps to start faster"), Words("앱을 열면 다시 만듭니다", "Made again when the app opens"),
-                CacheRule.electron.map { app + "/" + $0 }, close: owner(name, s), least: 50_000_000, open: false)
+                CacheRule.electron.map { app + "/" + $0 }, close: owner(name, s), least: 50_000_000, ticked: CacheRule.chromium(app), open: false)
         }
         // By Apple's rule an app must be able to make anything in Library/Caches again
         let named = Set(CacheRule.all.flatMap(\.paths).compactMap { p in p.hasPrefix("Library/Caches/") ? String(p.split(separator: "/")[2]) : nil } + ["ms-playwright", "CloudKit"])
@@ -182,7 +182,20 @@ public enum Catalog {
         guard locked, !s.inUse(top) else { return nil }
         func changed(_ p: String) -> Date { (try? fm.attributesOfItem(atPath: p)[.modificationDate] as? Date) ?? .distantPast }
         let looked = [project, top].flatMap { dir in ((try? fm.contentsOfDirectory(atPath: dir)) ?? []).filter { !TreeWalker.generatedNames.contains($0) }.map { dir + "/" + $0 } } + [top + "/.git/index", top + "/.git/HEAD"]
-        return looked.map(changed).max() ?? .distantPast
+        let touched = looked.map(changed).max() ?? .distantPast
+        // A file that was only edited, somewhere deep, leaves the folders above it as they were. Seen from here such a project looks idle, so look inside before saying so.
+        return isIdle(touched, s) ? max(touched, newest(project)) : touched
+    }
+    /// The newest change of a file in a project, without what is made again
+    private static func newest(_ project: String) -> Date {
+        let keys: Set<URLResourceKey> = [.contentModificationDateKey, .isDirectoryKey]; var newest = Date.distantPast
+        guard let all = FileManager.default.enumerator(at: URL(fileURLWithPath: project), includingPropertiesForKeys: Array(keys)) else { return newest }
+        for case let file as URL in all {
+            guard let v = try? file.resourceValues(forKeys: keys) else { continue }
+            if v.isDirectory == true { if TreeWalker.generatedNames.contains(file.lastPathComponent) || file.lastPathComponent == ".git" { all.skipDescendants() } }
+            else { newest = max(newest, v.contentModificationDate ?? .distantPast) }
+        }
+        return newest
     }
 
     // MARK: look first

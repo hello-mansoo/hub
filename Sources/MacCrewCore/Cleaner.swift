@@ -66,6 +66,7 @@ public struct Cleaner {
             return done(false, Words("지우는 항목이 아닙니다", "Nothing to delete here"))
         case .dockerBuildCache, .dockerDanglingImages:
             guard let docker = Docker.path else { return done(false, Words("Docker를 찾지 못했습니다", "Docker was not found")) }
+            guard Docker.here(docker) else { return done(false, Words("Docker가 다른 컴퓨터를 보고 있어 그대로 두었습니다", "Docker works on another computer now, so nothing was touched")) }
             let args = item.action == .dockerBuildCache ? ["builder", "prune", "-f"] : ["image", "prune", "-f"]
             let r = Shell.run(docker, args, timeout: 180)
             return done(r.ok, r.ok ? Words("비웠습니다", "Cleared") : Words("Docker가 응답하지 않았습니다", "Docker did not answer"))
@@ -212,9 +213,16 @@ public enum Docker {
     public static var path: String? {
         ["/usr/local/bin/docker", "/opt/homebrew/bin/docker", CrewPaths.home + "/.docker/bin/docker"].first { FileManager.default.isExecutableFile(atPath: $0) }
     }
+    /// Docker can be set to work on another computer (a context, DOCKER_HOST). What lies there is not on this disk and not ours to clear.
+    public static func here(_ docker: String) -> Bool {
+        here(host: ProcessInfo.processInfo.environment["DOCKER_HOST"] ?? "", context: Shell.run(docker, ["context", "show"], timeout: 5).out.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+    public static func here(host: String, context: String) -> Bool {
+        (host.isEmpty || host.hasPrefix("unix:")) && (["default", "desktop-linux", "orbstack", "rancher-desktop"].contains(context) || context == "colima" || context.hasPrefix("colima-"))
+    }
     /// What `docker system df` says may go: (build cache, unnamed images). nil when Docker is off.
     public static func reclaimable() -> (build: Int64, dangling: Int64)? {
-        guard let docker = path else { return nil }
+        guard let docker = path, here(docker) else { return nil }
         let r = Shell.run(docker, ["system", "df", "--format", "{{.Type}}\t{{.Reclaimable}}"], timeout: 12)
         guard r.ok else { return nil }
         var build: Int64 = 0
