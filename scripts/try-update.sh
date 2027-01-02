@@ -1,12 +1,17 @@
 #!/bin/bash
 # An old version is installed, finds a newer one in a folder, and somebody presses "Update". On Windows and on the Mac.
-# It installs and presses buttons, so it runs on GitHub's machines only. With --real (Windows) the newer one is the latest release on GitHub.
+# It installs and presses buttons, so it runs on GitHub's machines only. With --real nothing is made for the trial:
+# the release before the last one is installed as people have it, and has to find the last one on GitHub.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo "Only on GitHub's machines: it replaces the installed app"; exit 1; }
 REAL=; [ "${1:-}" != --real ] || { REAL=1; shift; }
 OUT=${1:-pictures}; mkdir -p "$OUT"; T=$(mktemp -d); bad=0
 say() { if eval "$2"; then echo "✔ $1"; else echo "✘ $1"; bad=1; fi; }
+if [ -n "$REAL" ]; then
+  read -r NEW OLD <<< "$(gh release list --repo hello-mansoo/maccrew --exclude-drafts --exclude-pre-releases --limit 2 --json tagName -q '[.[].tagName[1:]]|join(" ")' | tr -d '\r')"
+  [ -n "${OLD:-}" ] || { echo "There is no release before $NEW"; exit 1; }; echo "$OLD has to become $NEW"
+fi
 wait_for() { for _ in $(seq 60); do eval "$1" && return 0; sleep 0.5; done; return 1; }
 
 if [ "$(uname)" = Darwin ]; then
@@ -16,11 +21,16 @@ if [ "$(uname)" = Darwin ]; then
   make() { ditto dist/MacCrew.app "$2"; /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $1" -c "Add :MacCrewUpdates string $PAGE" "$2/Contents/Info.plist"; }
   pack() { rm -f "$L/download/v9.9.9/MacCrew.dmg"; hdiutil create -quiet -volname MacCrew -srcfolder "$T/new" -format UDZO "$L/download/v9.9.9/MacCrew.dmg"; }
   version() { defaults read "$APP/Contents/Info" CFBundleShortVersionString; }
-  make 0.0.1 "$APP"; ./scripts/sign.sh "$APP" 2>/dev/null
+  if [ -n "$REAL" ]; then
+    gh release download "v$OLD" --repo hello-mansoo/maccrew --pattern MacCrew.dmg --dir "$T" && hdiutil attach -quiet -nobrowse -readonly -mountpoint "$T/disk" "$T/MacCrew.dmg" && ditto "$T/disk/MacCrew.app" "$APP"; hdiutil detach -quiet "$T/disk"
+    say "the old one is installed: $(version)" '[ "$(version)" = "$OLD" ]'
+  else
+  NEW=9.9.9; make 0.0.1 "$APP"; ./scripts/sign.sh "$APP" 2>/dev/null
   make 9.9.9 "$T/new/MacCrew.app"; echo 9.9.9 > "$L/latest/download/update.txt"
   codesign --force --options runtime --identifier com.mansoo.hub --sign - "$T/new/MacCrew.app" 2>/dev/null; pack
   say "one that somebody else signed is refused" '! "$APP/Contents/MacOS/MacCrew" --update && [ "$(version)" = 0.0.1 ]'
   ./scripts/sign.sh "$T/new/MacCrew.app" 2>/dev/null; pack
+  fi
   defaults delete com.mansoo.hub newest 2>/dev/null; defaults write com.mansoo.hub english -bool true
   open "$APP"
   # Presses a button by its name, the way a screen reader does. Without "press" it only says whether the button is there.
@@ -43,15 +53,15 @@ if press { exit(AXUIElementPerformAction(b, kAXPressAction as CFString) == .succ
 SWIFT
   swiftc "$T/press.swift" -o "$T/press"
   say "opening it finds the newer one" 'wait_for "\"$T/press\" Update >/dev/null" || { "$T/press" Update; false; }'; screencapture -x "$OUT/update-offer.png"
-  OLD=$(pgrep -f "^$APP/Contents/MacOS/MacCrew"); "$T/press" Update press
-  say "pressing Update replaces it" 'wait_for "[ \"\$(version)\" = 9.9.9 ]" && codesign --verify --strict "$APP"'
-  say "and the new one opens, one of them" 'wait_for "! kill -0 $OLD 2>/dev/null && [ \"\$(pgrep -f \"^$APP/Contents/MacOS/MacCrew\" | wc -l)\" -eq 1 ]"'; sleep 3; screencapture -x "$OUT/updated.png"
+  WAS=$(pgrep -f "^$APP/Contents/MacOS/MacCrew"); "$T/press" Update press
+  say "pressing Update replaces it" 'wait_for "[ \"\$(version)\" = $NEW ]" && codesign --verify --strict "$APP"'
+  say "and the new one opens, one of them" 'wait_for "! kill -0 $WAS 2>/dev/null && [ \"\$(pgrep -f \"^$APP/Contents/MacOS/MacCrew\" | wc -l)\" -eq 1 ]"'; sleep 3; screencapture -x "$OUT/updated.png"
   say "nothing is left behind" '[ -z "$(ls -d /Applications/.MacCrew* "${TMPDIR:-/tmp}"/MacCrew-update* 2>/dev/null)" ]'
   pkill -x MacCrew; rm -rf "$APP"; exit $bad
 fi
 
 # Windows: two programs with a key and a page of their own
-export PYTHONUTF8=1; W=$(cygpath -m "$T"); L=$T/releases; APP="$LOCALAPPDATA/Programs/WinCrew/WinCrew.exe"; NEW=9.9.9; mkdir -p "$L/latest/download" "$L/download/v$NEW"
+export PYTHONUTF8=1; W=$(cygpath -m "$T"); L=$T/releases; APP="$LOCALAPPDATA/Programs/WinCrew/WinCrew.exe"; mkdir -p "$T/0.0.1"
 trap 'git checkout -q -- shared windows/Core/Shared.cs Sources/MacCrewCore/Shared.swift Resources/Info.plist' EXIT
 make() {
   python - "$@" <<'PY'
@@ -64,13 +74,14 @@ PY
 }
 version() { pwsh -NoProfile -c "(Get-Item '$(cygpath -w "$APP")').VersionInfo.FileVersion" | tr -d '\r'; }
 count() { pwsh -NoProfile -c "@(Get-Process WinCrew -ErrorAction SilentlyContinue).Count" | tr -d '\r'; }
-if [ -n "$REAL" ]; then NEW=$(python -c 'import json; print(json.load(open("shared/product.json"))["version"])' | tr -d '\r'); make 0.0.1
+if [ -n "$REAL" ]; then gh release download "v$OLD" --repo hello-mansoo/maccrew --pattern WinCrew.exe --dir "$T/0.0.1"
 else
+  OLD=0.0.1; NEW=9.9.9; mkdir -p "$L/latest/download" "$L/download/v$NEW"
   openssl genrsa -out "$T/key.pem" 3072 2>/dev/null; openssl genrsa -out "$T/other.pem" 3072 2>/dev/null
   PUB=$(openssl rsa -in "$T/key.pem" -noout -modulus | tr -d '\r' | sed 's/^Modulus=//' | xxd -r -p | base64 -w0)
   make 0.0.1 "file:///$W" "$PUB"; make $NEW "file:///$W" "$PUB"; cp "$T/$NEW/WinCrew.exe" "$L/download/v$NEW/"
 fi
-"$T/0.0.1/WinCrew.exe" --install --quiet; say "the old one is installed: $(version)" '[ "$(version)" = 0.0.1.0 ]'
+"$T/0.0.1/WinCrew.exe" --install --quiet; say "the old one is installed: $(version)" '[ "$(version)" = $OLD.0 ]'
 if [ -z "$REAL" ]; then
   ./scripts/update-note.sh $NEW "$T/$NEW/WinCrew.exe" "$T/other.pem" > "$L/latest/download/update.txt"
   say "one that somebody else signed is refused" '! "$APP" --update && [ "$(version)" = 0.0.1.0 ]'

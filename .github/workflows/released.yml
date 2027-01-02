@@ -1,5 +1,4 @@
-# After a release: an older WinCrew finds it on GitHub and replaces itself, as it will on the PCs of people.
-# A MacCrew built here has another signature than the released one, so the Mac is tried on the owner's Mac.
+# After a release: the version before it, as people have it, finds the new one on GitHub and replaces itself when somebody presses "Update".
 name: Released
 on:
   release:
@@ -11,7 +10,7 @@ jobs:
   update:
     strategy:
       fail-fast: false
-      matrix: { runner: [windows-2022, windows-2025] }
+      matrix: { runner: [windows-2022, windows-2025, macos-26] }
     name: Update on ${{ matrix.runner }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 10
@@ -19,9 +18,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
-      - uses: actions/setup-dotnet@v4
-        with: { dotnet-version: 10.0.x }
       - run: ./scripts/try-update.sh --real pictures
+        env: { GH_TOKEN: "${{ github.token }}" }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { retention-days: 7, name: "${{ matrix.runner }}", path: pictures, if-no-files-found: ignore }
