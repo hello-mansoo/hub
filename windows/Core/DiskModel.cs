@@ -60,6 +60,9 @@ public sealed class DiskItem
     /// <summary>Why it cannot go now, if something is using it</summary>
     public Words? Busy { get; set; }
     public DateTime? Changed { get; set; }
+    /// <summary>A person's own file in the OneDrive folder (OneDrive, or OneDrive - Company): what goes from there goes from every device</summary>
+    public bool InCloud() => Act == Act.Recycle && Paths.Any(Cloud);
+    public static bool Cloud(string path) => Crew.Paths.Rest(path, Crew.Paths.Home) is { } r && r[0].StartsWith("OneDrive", StringComparison.OrdinalIgnoreCase);
     /// <summary>Ticked when the list first appears. Only for things WinCrew knows by name.</summary>
     public bool Ticked { get; set; } = true;
     /// <summary>What it consists of. Empty when there is nothing to choose from; otherwise together exactly Paths.</summary>

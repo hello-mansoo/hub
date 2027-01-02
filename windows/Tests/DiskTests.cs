@@ -139,8 +139,8 @@ public class RulesTests
     }
     [Fact] public void WhatLiesInOneDriveIsKnown()
     {
-        foreach (string p in new[] { @"\OneDrive\Desktop\a.zip", @"\OneDrive - Example\Documents\b" }) Assert.True(Paths.InCloud(Paths.Home + p), p);
-        foreach (string p in new[] { @"\Downloads\a.zip", @"\Documents\OneDrive\b", "" }) Assert.False(Paths.InCloud(Paths.Home + p), p);
+        foreach (string p in new[] { @"\OneDrive\Desktop\a.zip", @"\OneDrive - Example\Documents\b" }) Assert.True(DiskItem.Cloud(Paths.Home + p), p);
+        foreach (string p in new[] { @"\Downloads\a.zip", @"\Documents\OneDrive\b", "" }) Assert.False(DiskItem.Cloud(Paths.Home + p), p);
     }
     [Fact] public void ALinkAnywhereOnTheWayIsRefused()
     {

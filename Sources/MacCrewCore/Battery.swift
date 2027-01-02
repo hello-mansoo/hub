@@ -170,10 +170,11 @@ public enum Banks {
         func q(_ s: String) -> String { LidAwake.quote(s) }
         func domain(_ j: BankProgram.Job) -> String { j.system ? "system" : "gui/\(uid)" }
         func each(_ list: [BankProgram], _ line: (BankProgram.Job) -> String) -> String { list.flatMap(\.jobs).map(line).joined(separator: "\n") }
+        // Of this person, or of the system. Somebody else may be signed in as well and be at their bank.
         func stop(_ list: [BankProgram]) -> String {
             each(list) { "/bin/launchctl bootout \(domain($0))/\(q($0.label)) 2>/dev/null" } + """
 
-            /bin/ps -axww -o pid=,comm= | while read -r P C; do case "$C" in \(list.flatMap(\.places).map { q($0) + ($0.hasSuffix("/") ? "*" : "") }.joined(separator: "|"))) /bin/kill "$P" 2>/dev/null ;; esac; done
+            /bin/ps -axww -o pid=,uid=,comm= | while read -r P U C; do [ "$U" -eq \(uid) ] || [ "$U" -lt 500 ] || continue; case "$C" in \(list.flatMap(\.places).map { q($0) + ($0.hasSuffix("/") ? "*" : "") }.joined(separator: "|"))) /bin/kill "$P" 2>/dev/null ;; esac; done
             """
         }
         // The odd fraction marks the sleep as ours

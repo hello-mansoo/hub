@@ -45,6 +45,7 @@ The system shows the window; the apps never see a password.
 
 - **It always goes back.** The lid setting is put back when you turn it off, when the time is up, when the battery is low, and when the app is gone for any reason. On Windows also at the next sign-in after a power cut. What somebody else changed meanwhile stays as they left it.
 - **The administrator part believes nothing it is told.** It looks up every name again and leaves alone what belongs to Windows or to your antivirus.
+- **Only your programs and the ones of the system.** What somebody else who is signed in at the same time has open stays open.
 - **Turning off deletes nothing.** On Windows it is the same switch Task Manager has; a service goes back to exactly what it was.
 
 To read the exact scripts on the Mac: `MacCrew --lid-script /tmp/flag 1` and `MacCrew --bank-script off`.

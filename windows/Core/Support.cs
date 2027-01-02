@@ -64,8 +64,6 @@ public static class Paths
     public static string[]? Rest(string path, string root) => Below(path, root) ? path.Substring(root.Length + 1).Split('\\') : null;
     /// <summary>A path as a person reads it: the home folder is ~</summary>
     public static string Short(string path) => AtOrBelow(path, Home) ? "~" + path.Substring(Home.Length) : path;
-    /// <summary>In the OneDrive folder (OneDrive, or OneDrive - Company): what goes from there goes from every device</summary>
-    public static bool InCloud(string path) => Rest(path, Home) is { } r && r[0].StartsWith("OneDrive", StringComparison.OrdinalIgnoreCase);
     /// <summary>For calls into Windows: no limit of 260 characters, and nothing in the path is read as anything but a name</summary>
     public static string Long(string path) => path.StartsWith(@"\\", StringComparison.Ordinal) ? path : @"\\?\" + path;
 }
