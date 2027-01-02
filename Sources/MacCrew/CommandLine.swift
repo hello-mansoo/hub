@@ -1,4 +1,6 @@
 import AppKit
+import CrewKit
+import CrewUI
 import MacCrewCore
 
 /// What the same program does from a terminal: `MacCrew --scan`. Reads only.

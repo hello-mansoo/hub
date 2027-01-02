@@ -1,3 +1,4 @@
+import CrewKit
 import Foundation
 
 /// A small program MacCrew looks after. Any script or app can join by putting a JSON file into

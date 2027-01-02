@@ -120,7 +120,7 @@ xcode-select --install
 A window opens: press **Install** and wait. If it says the tools are already installed, go on. Then check:
 
 ```bash
-swift --version     # must say 6.0 or higher
+swift --version     # must say 6.1 or higher
 ```
 
 If the number is lower, update the tools in **System Settings › General › Software Update**.
@@ -199,6 +199,7 @@ flowchart LR
   Shared["shared/*.json<br/>version, colours, caches, words"]
   subgraph Mac["MacCrew, in Swift"]
     MacUI["Sources/MacCrew<br/>icon, panel, pages"] --> MacCore["Sources/MacCrewCore<br/>disk, battery, awake, jobs"]
+    MacUI & MacCore --> Kit["crewkit, a package<br/>new versions, installing, problem log, look"]
   end
   subgraph Win["WinCrew, in C#"]
     WinUI["windows/App<br/>icon, panel, pages"] --> WinCore["windows/Core<br/>disk, battery, awake, startup"]
@@ -211,7 +212,9 @@ flowchart LR
 | To | Change |
 |---|---|
 | Teach both a new cache | One entry in `shared/caches.json`, then `python3 scripts/shared.py` |
-| Change a colour, or the version | `shared/theme.json`, `shared/product.json`, then the same command |
+| Change the version | `shared/product.json`, then the same command |
+| Change a colour | `shared/theme.json` for Windows, then the same command, and `Colours.swift` in [crewkit](https://github.com/hello-mansoo/crewkit) for the Mac. A test fails until the two are the same |
+| Change how the Mac app updates, installs itself or writes down problems | crewkit, which other apps use too. Put a copy beside this folder to try a change |
 | Change a sentence | The Mac app, then `python3 scripts/shared.py --follow` |
 | Shut one more private folder | One line in `Privacy.swift` or `Privacy.cs` |
 | Add a bank program (Mac) | One entry in `BankProgram.all` in `Sources/MacCrewCore/Battery.swift` |
@@ -223,7 +226,7 @@ flowchart LR
 
 They are two programs, because a small native one costs the least battery on each system. What can be shared is shared, and the rest is watched:
 
-1. **Written once.** The version, the colours and the list of caches are in `shared/`. Both apps get them as code.
+1. **Written once.** The version, the colours and the list of caches are in `shared/`. Both apps get them as code; for the colours of the Mac app, which come with crewkit, it is a test.
 2. **Carried over.** `scripts/shared.py --follow` takes sentences that changed in the Mac app to Windows, with *Finder* turned into *File Explorer* and so on.
 3. **Checked.** GitHub refuses a change when a sentence is missing on Windows, or when a feature was changed on one side only. `[mac only]` or `[windows only]` in the commit message says that it was meant.
 

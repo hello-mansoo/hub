@@ -1,3 +1,4 @@
+import CrewKit
 import Foundation
 
 public struct RunningApp: Equatable {

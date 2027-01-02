@@ -1,3 +1,4 @@
+import CrewKit
 import Foundation
 import IOKit
 import IOKit.ps

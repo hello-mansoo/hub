@@ -1,11 +1,15 @@
+import CrewKit
 import Foundation
 @testable import MacCrewCore
+
+/// main.swift says which app this is before anything else. Here the tests say it, once for all of them.
+let asMacCrew: Void = { Crew.app = Shared.crew }()
 
 /// A made-up home folder. Nothing in these tests touches the real one.
 final class FakeHome {
     let home: String
     init() {
-        Words.english = false
+        _ = asMacCrew; Words.english = false
         let base = FileManager.default.temporaryDirectory.appendingPathComponent("crew-test-\(UUID().uuidString)").path
         try! FileManager.default.createDirectory(atPath: base, withIntermediateDirectories: true)
         let real = realpath(base, nil)!; defer { free(real) }

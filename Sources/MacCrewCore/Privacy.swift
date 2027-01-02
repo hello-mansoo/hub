@@ -1,3 +1,4 @@
+import CrewKit
 import Foundation
 
 /// Full Disk Access opens everything of this user, and MacCrew needs only sizes. So the places that hold secrets or

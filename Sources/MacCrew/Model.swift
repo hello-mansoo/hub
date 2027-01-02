@@ -1,4 +1,6 @@
 import AppKit
+import CrewKit
+import CrewUI
 import MacCrewCore
 import ServiceManagement
 import SwiftUI
@@ -118,7 +120,7 @@ struct BarApp: Identifiable, Equatable {
         banksOff = Set(store.stringArray(forKey: "banksOff") ?? [])
         if demo { Demo.fill(self); return }
         // The first start remembers the version, so that the next one is noticed (observers do not run inside init)
-        if checkedSystem == nil { checkedSystem = SelfCheck.system; store.set(checkedSystem, forKey: "checkedSystem") }
+        if checkedSystem == nil { checkedSystem = Problems.system; store.set(checkedSystem, forKey: "checkedSystem") }
         if let data = try? Data(contentsOf: reportFile), let old = try? JSONDecoder().decode(DiskReport.self, from: data) { take(old) }
         atLogin = SMAppService.mainApp.status == .enabled
         // macOS writes its report a moment after the end, so what came since the last start belongs to the run before this one
@@ -479,7 +481,7 @@ struct BarApp: Identifiable, Equatable {
     }
 
     /// macOS changed since everything was last tried
-    var systemChanged: Bool { checkedSystem != nil && checkedSystem != SelfCheck.system }
+    var systemChanged: Bool { checkedSystem != nil && checkedSystem != Problems.system }
     func check() {
         guard !checking else { return }
         checking = true
@@ -488,7 +490,7 @@ struct BarApp: Identifiable, Equatable {
             let bad = checks.filter { $0.result == .bad }.map { "\($0.name.text): \($0.note.text)" }
             if !bad.isEmpty { failed(Words("점검", "Check"), bad.joined(separator: "\n")) }
             checking = false
-            checkedSystem = SelfCheck.system
+            checkedSystem = Problems.system
         }
     }
 }

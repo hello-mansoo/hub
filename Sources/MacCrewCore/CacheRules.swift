@@ -1,3 +1,4 @@
+import CrewKit
 import Foundation
 
 /// A cache MacCrew knows by name. To teach it another one, add it to `shared/caches.json`, for Windows too: the list, the last check before deleting

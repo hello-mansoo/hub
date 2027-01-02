@@ -1,3 +1,4 @@
+import CrewKit
 import Foundation
 import Testing
 @testable import MacCrewCore
